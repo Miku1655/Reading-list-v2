@@ -30,142 +30,20 @@ document.getElementById("sortRecent").addEventListener("click", () => {
     renderTable();
 });
 
-// Close modal handlers
-document.getElementById("closeEdit").addEventListener("click", () => {
-    const collapsed = [];
-    document.querySelectorAll(".edit-section").forEach((sec, idx) => {
-        if (sec.classList.contains("collapsed")) collapsed.push(idx);
-    });
-    localStorage.setItem("reading_edit_collapsed_sections", JSON.stringify(collapsed));
-    closeEditModal();
+document.getElementById('listScope').addEventListener('change', () => {
+    document.getElementById('shelfFilter').value = 'all';
+    document.getElementById('searchInput').value = '';
+    populateShelfFilter();
+    renderTable();renderYearGoalProgress();
 });
-document.getElementById("editModal").addEventListener("click", e => {
-    if (e.target === document.getElementById("editModal")) closeEditModal();
+document.getElementById('closeEdit').addEventListener('click', requestCloseEditor);
+document.getElementById('editModal').addEventListener('click', e => {
+    if (e.target === e.currentTarget) requestCloseEditor();
 });
 
-// Cloud sync buttons
-document.getElementById("saveCloudBtn").addEventListener("click", () => {
-    if (!currentUser) return alert("Sign in first");
-    if (!confirm("Overwrite cloud data with current local data?")) return;
-
-    const dataToSave = {
-        books: books || [],
-        profile: profile || { favourites: [], favouriteSeries: [] },
-        goals: goals || {},
-        challenges: challenges || [],
-        shelfColors: shelfColors || {},
-        
-        // Safe fallbacks for variables that may not exist
-        bookshelfSettings: typeof bookshelfSettings !== 'undefined' ? bookshelfSettings : {},
-        battleData: JSON.parse(localStorage.getItem(BATTLE_KEY) || "{}"),
-        battleRankingLimit: localStorage.getItem(BATTLE_LIMIT_KEY) || "20",
-        battleComplexMode: localStorage.getItem(BATTLE_COMPLEX_KEY) || "off",
-        
-        settings: {
-            showNumbers: document.getElementById("showNumbers").checked,
-            minAuthorBooks: typeof minAuthorBooks !== 'undefined' ? minAuthorBooks : 2,
-            showCoversTimeline: typeof showCoversInTimeline !== 'undefined' ? showCoversInTimeline : false,
-            showYearGoalProgress: typeof showYearGoalProgress !== 'undefined' ? showYearGoalProgress : true,
-            hideToReadExceptOwnShelf: typeof hideToReadExceptOwnShelf !== 'undefined' ? hideToReadExceptOwnShelf : false,
-            titleLangPref: localStorage.getItem(TITLE_LANG_KEY) || "original",
-        }
-    };
-
-    userRef.set(dataToSave)
-        .then(() => {
-            if (typeof publishProfile === 'function') publishProfile();
-            alert("Saved to cloud successfully!");
-        })
-        .catch(err => alert("Save failed: " + err.message));
-});
-document.getElementById("loadCloudBtn").addEventListener("click", () => {
-    if (!currentUser) return alert("Sign in first");
-    if (!confirm("Overwrite local data with cloud data? This cannot be undone.")) return;
-    userRef.once("value")
-        .then(snap => {
-            const data = snap.val();
-            if (!data) return alert("No data in cloud");
-            books = data.books || [];
-            profile = data.profile || { favourites: [], favouriteSeries: [] };
-            goals = data.goals || {};
-            shelfColors = data.shelfColors || {};
-            challenges = data.challenges || [];
-            challenges.forEach(c => {
-                if (!c.id) c.id = Date.now() + Math.random();
-            });
-            const settings = data.settings || {};
-            document.getElementById("showNumbers").checked = settings.showNumbers ?? true;
-            minAuthorBooks = settings.minAuthorBooks ?? 2;
-            document.getElementById("minAuthorBooks").value = minAuthorBooks;
-            showCoversInTimeline = settings.showCoversTimeline ?? false;
-            document.getElementById("showCoversTimeline").checked = showCoversInTimeline;
-            showYearGoalProgress = settings.showYearGoalProgress ?? true;
-            document.getElementById("showYearGoalProgress").checked = showYearGoalProgress;
-            hideToReadExceptOwnShelf = settings.hideToReadExceptOwnShelf ?? false;
-            document.getElementById("hideToReadExceptOwn").checked = hideToReadExceptOwnShelf;
-            if (settings.titleLangPref !== undefined) {
-                   titleLangPref = settings.titleLangPref;
-                   localStorage.setItem(TITLE_LANG_KEY, titleLangPref);
-                   const _tlSel = document.getElementById("titleLangPref");
-                   if (_tlSel) _tlSel.value = titleLangPref;
-               }
-            document.getElementById("profileNick").value = profile.nick || "";
-            document.getElementById("profileBio").value = profile.bio || "";
-            if (profile.picture) document.getElementById("profilePic").src = profile.picture;
-            if (data.battleComplexMode) localStorage.setItem(BATTLE_COMPLEX_KEY, data.battleComplexMode);
-
-            saveBooksToLocal();
-            localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-            localStorage.setItem(GOALS_KEY, JSON.stringify(goals));
-            localStorage.setItem(SHELF_COLORS_KEY, JSON.stringify(shelfColors));
-            saveChallengesToLocal();
-            if (data.battleData) localStorage.setItem(BATTLE_KEY, JSON.stringify(data.battleData));
-            if (data.battleRankingLimit) localStorage.setItem(BATTLE_LIMIT_KEY, data.battleRankingLimit);
-            renderAll();
-            alert("Loaded from cloud successfully!");
-        })
-        .catch(err => alert("Load failed: " + err.message));
-});
-document.getElementById("saveCoversCloud").addEventListener("click", () => {
-    if (!currentUser) return alert("Sign in first");
-    if (!confirm("Save covers to cloud (separate from main data)?")) return;
-    const covers = {};
-    books.forEach(b => {
-        if (b.coverUrl) covers[b.importOrder] = b.coverUrl;
-    });
-    userRef.child("covers").set(covers)
-        .then(() => alert("Covers saved to cloud!"))
-        .catch(err => alert("Save failed: " + err.message));
-});
-document.getElementById("loadCoversCloud").addEventListener("click", () => {
-    if (!currentUser) return alert("Sign in first");
-    if (!confirm("Load covers from cloud? This will overwrite local covers.")) return;
-    userRef.child("covers").once("value")
-        .then(snap => {
-            const covers = snap.val() || {};
-            let changed = false;
-            books.forEach(b => {
-                const newUrl = covers[b.importOrder];
-                if (newUrl && newUrl !== b.coverUrl) {
-                    b.coverUrl = newUrl;
-                    changed = true;
-                }
-            });
-            if (changed) {
-                saveBooksToLocal();
-                renderAll();
-            }
-            alert("Covers loaded!");
-        })
-        .catch(err => alert("Load failed: " + err.message));
-});
-document.getElementById("deleteCoversCloud").addEventListener("click", () => {
-    if (!currentUser) return alert("Sign in first");
-    if (!confirm("Delete all covers from cloud? This is irreversible.")) return;
-    userRef.child("covers").remove()
-        .then(() => alert("Covers deleted from cloud!"))
-        .catch(err => alert("Delete failed: " + err.message));
-});
+// Unified library, cover and preferences sync.
+document.getElementById('saveCloudBtn').addEventListener('click',()=>syncCloud('save'));
+document.getElementById('loadCloudBtn').addEventListener('click',()=>syncCloud('load'));
 
 // Share buttons
 document.getElementById("generateShareBtn")?.addEventListener("click", generateShareLink);
@@ -179,7 +57,7 @@ document.getElementById("fetchAllCovers").addEventListener("click", async () => 
     let found = 0;
     for (const b of missing) {
         const url = await fetchCover(b);
-        if (url) {
+        if (url && books.includes(b) && !b.coverUrl) {
             b.coverUrl = url;
             found++;
             // Save to local after each find, but don't re-render yet
@@ -191,8 +69,10 @@ document.getElementById("fetchAllCovers").addEventListener("click", async () => 
     renderAll();
     alert(`Done! Found covers for ${found} book(s).`);
 });
-document.getElementById("clearLocalCovers").addEventListener("click", () => {
+document.getElementById("clearLocalCovers").addEventListener("click", async () => {
     if (!confirm("Remove ALL cover URLs from local data? This is irreversible locally.")) return;
+    try { await LibraryBackups.before('Before removing covers'); }
+    catch { return alert('Backup failed.'); }
     books.forEach(b => b.coverUrl = null);
     saveBooksToLocal();
     renderAll();
@@ -204,8 +84,10 @@ document.getElementById("fileInput").addEventListener("change", e => {
     const file = e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = ev => {
+    reader.onload = async ev => {
         const text = ev.target.result;
+        try { await LibraryBackups.before('Before import'); }
+        catch { alert('Backup failed. Import stopped.'); return; }
         if (file.name.toLowerCase().endsWith(".json")) {
             importJSON(text);
         } else if (file.name.toLowerCase().endsWith(".csv")) {
@@ -216,25 +98,24 @@ document.getElementById("fileInput").addEventListener("change", e => {
             alert("Please select a .json or .csv file");
         }
     };
+    reader.onerror = () => alert("Could not read the selected file.");
     reader.readAsText(file);
+    e.target.value = "";
 });
 document.getElementById("exportData").addEventListener("click", () => {
-    const data = { books, profile, goals, shelfColors };
+    const data = createFullExport();
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "reading-list-export.json";
-    a.click();
-    URL.revokeObjectURL(url);
+    saveDownload(blob, "reading-list-export.json");
 });
 
 // CSV export button — wired directly (no optional chaining; element is guaranteed by index.html)
 document.getElementById("exportCSV").addEventListener("click", exportCSV);
 
-document.getElementById("clearStorage").addEventListener("click", () => {
-    if (confirm("Clear all local data? (Cloud data stays if signed in)")) {
-        localStorage.clear();
+document.getElementById("clearStorage").addEventListener("click", async () => {
+    if (confirm("Clear local library and settings?")) {
+        try { await LibraryBackups.before("Before clear"); } catch { alert("Backup failed."); return; }
+        for (const key of Object.keys(appStorageSnapshot())) localStorage.removeItem(key);
+        clearDuelView(); loadBattleData();
         books = [];
         profile = { favourites: [], favouriteSeries: [] };
         goals = {};
@@ -254,7 +135,7 @@ document.getElementById("saveGoal").addEventListener("click", () => {
     const booksG = Number(document.getElementById("yearBooksGoal").value) || 0;
     const pages = Number(document.getElementById("yearPagesGoal").value) || 0;
     if (booksG || pages) {
-        goals[year] = { books: booksG, pages };
+        goals[year] = { ...goals[year], books: booksG, pages };
     } else {
         delete goals[year];
     }
@@ -330,7 +211,7 @@ document.getElementById("profileSearchBtn")?.addEventListener("click", async () 
     } catch (err) {
         if (resultsEl) {
             resultsEl.innerHTML = `<p style="color:#c66; text-align:center; padding:16px;">
-                Search failed: ${err.message}
+                Search failed: ${escapeHTML(err.message)}
             </p>`;
         }
     }
@@ -346,31 +227,28 @@ document.getElementById("profilePicInput").addEventListener("change", e => {
     const file = e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
+    const source=profile;
     reader.onload = ev => {
-        profile.picture = ev.target.result;
-        document.getElementById("profilePic").src = profile.picture;
-        localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+        if(source!==profile || window.__sharedView)return;
+        const next={...profile,picture:ev.target.result};
+        try {localStorage.setItem(PROFILE_KEY,JSON.stringify(next));}
+        catch {return alert('Image too large.');}
+        profile=next;profilePicImg.src=next.picture;
     };
     reader.readAsDataURL(file);
 });
 
 let profileSaveTimeout;
-document.getElementById("profileNick").addEventListener("input", () => {
+function saveProfileText() {
+    const changed = {...profile, nick:profileNickInput.value.trim(), bio:profileBioTextarea.value.trim()};
+    try { localStorage.setItem(PROFILE_KEY, JSON.stringify(changed)); }
+    catch { alert('Profile save failed.'); return; }
+    profile = changed;
     clearTimeout(profileSaveTimeout);
-    profileSaveTimeout = setTimeout(() => {
-        profile.nick = document.getElementById("profileNick").value.trim();
-        localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-        publishProfile?.();
-    }, 800);
-});
-document.getElementById("profileBio").addEventListener("input", () => {
-    clearTimeout(profileSaveTimeout);
-    profileSaveTimeout = setTimeout(() => {
-        profile.bio = document.getElementById("profileBio").value.trim();
-        localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-        publishProfile?.();
-    }, 800);
-});
+    profileSaveTimeout = setTimeout(()=>publishProfile().catch(()=>setCloudFeedback('Profile sync failed.',true)),800);
+}
+profileNickInput.addEventListener('input',saveProfileText);
+profileBioTextarea.addEventListener('input',saveProfileText);
 
 // Modal fetch cover
 document.getElementById("fetchCoverBtn").addEventListener("click", async () => {
@@ -380,7 +258,9 @@ document.getElementById("fetchCoverBtn").addEventListener("click", async () => {
         title: title,
         author: document.getElementById("editAuthor").value.trim()
     };
+    const draft = editingBook, field = document.getElementById('editCoverUrl'), old = field.value;
     const url = await fetchCover(tempBook);
+    if (!draft || draft !== editingBook || field.value !== old || tempBook.author!==document.getElementById('editAuthor').value.trim() || title !== document.getElementById('editTitle').value.trim()) return;
     const preview = document.getElementById("coverPreview");
     if (url) {
         document.getElementById("editCoverUrl").value = url;
@@ -444,8 +324,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     if (shareId) {
         // Shared view — load public Firebase data, skip normal local flow
-        initApp();
-        await loadSharedView(shareId);
+        window.__sharedView = true;
+        if(!await loadSharedView(shareId)){
+            window.__sharedView=false;
+            initApp();
+        }
     } else {
         // Normal view
         initApp();
@@ -457,16 +340,14 @@ document.addEventListener("DOMContentLoaded", async () => {
         // Restore share link UI if one was previously generated
         const savedShareId = localStorage.getItem(SHARE_KEY);
         if (savedShareId) {
-            const url = `${location.origin}${location.pathname}?view=${savedShareId}`;
+            const url = shareLinkUrl(savedShareId);
             updateShareUI(url);
         }
     }
 });
 
 document.getElementById("addChallenge")?.addEventListener("click", addChallenge);
-document.getElementById("challengeYearly")?.addEventListener("change", e => {
-    document.getElementById("challengeYearLabel").style.display = e.target.checked ? "inline" : "none";
-});
+
 
 document.getElementById("saveBattleLimit")?.addEventListener("click", () => {
     const val = document.getElementById("battleRankingLimitInput").value;
@@ -478,7 +359,4 @@ document.getElementById("resetBattleData")?.addEventListener("click", () => {
 });
 document.getElementById("resetBattleBlacklist")?.addEventListener("click", () => {
     resetBlacklist();
-});
-document.getElementById("battleComplexMode")?.addEventListener("change", e => {
-    saveBattleComplexSetting(e.target.value);
 });

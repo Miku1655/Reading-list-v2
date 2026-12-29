@@ -1,0 +1,10 @@
+Bundled frontend libraries:
+- Chart.js 4.4.8 - MIT - https://github.com/chartjs/Chart.js
+- Firebase JavaScript SDK 10.7.1 - Apache-2.0 - https://github.com/firebase/firebase-js-sdk
+- html2canvas 1.4.1 - MIT - https://github.com/niklasvh/html2canvas
+- jsPDF 2.5.1 - MIT - https://github.com/parallax/jsPDF
+Original copyright and license comments are retained in vendor files.
+
+Windows uses the Microsoft WebView2 SDK and the user's installed Microsoft Edge WebView2 Runtime.
+The SDK license is distributed as WebView2-LICENSE.txt in the Windows folder.
+Android uses the Android platform and the device's installed Android System WebView.

@@ -1,0 +1,41 @@
+#editModal { position:fixed; inset:0; z-index:4000; background:#080910b8; align-items:center; justify-content:center }
+#editModal .book-editor { width:min(660px,100%); max-height:94vh; max-height:94dvh; padding:0!important; border:1px solid var(--line); border-radius:14px; display:flex; flex-direction:column; overflow:hidden!important }
+.book-editor * { box-sizing:border-box; min-width:0 }
+.book-editor header,.book-editor footer,.editor-flags,.backup-buttons { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.book-editor header,.book-editor footer { padding:12px 18px; justify-content:space-between; flex:none }
+.book-editor header { border-bottom:1px solid var(--line) }
+.book-editor footer { border-top:1px solid var(--line) }
+.book-editor h2 { font-size:1.2em; margin:0 }
+#closeEdit { font-size:1.5em; padding:0; width:38px; background:none; border:none }
+.editor-scroll { padding:16px 20px; overflow:auto; overscroll-behavior:contain }
+.editor-grid,#editModal .read-entry,#editModal .quote-entry { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr)); gap:12px; align-items:end }
+.editor-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.editor-grid .wide,.quote-entry textarea { grid-column:1/-1 }
+#editModal label { display:grid; gap:4px; color:var(--muted); font-size:.9em; margin:0 }
+#editModal .editor-flags label,#editModal .check { display:flex; align-items:center; gap:7px; cursor:pointer }
+#editModal input:not([type=checkbox]),#editModal select,#editModal textarea { width:100%; min-width:0; padding:9px; color:var(--text); background:var(--page-bg); border:1px solid var(--line); margin:0 }
+#editModal input[type=checkbox] { width:17px; height:17px; accent-color:var(--accent); margin:0 }
+#editModal details { border-top:1px solid var(--line); padding:0; margin-top:12px }
+#editModal summary { font-weight:600; padding:12px 0; cursor:pointer }
+#editModal summary::marker { color:var(--accent) }
+#editModal .read-entry,#editModal .quote-entry { padding:8px 0; margin:0 0 6px; background:none; border:none; grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr)) }
+#editModal .read-entry button { grid-column:auto }
+#editModal button { min-height:40px; margin:0 }
+#editModal #saveEdit { padding-inline:22px; background:var(--accent); color:#101115; font-weight:650 }
+#editorError { flex:1; color:#e36c61; font-size:.86em }
+#coverPreview { max-height:180px; max-width:100%; margin-top:8px }
+#emojiPicker,#currentEmojis { font-size:1.4em; display:flex; flex-wrap:wrap; gap:4px }
+#emojiPicker span,#currentEmojis span { cursor:pointer }
+body:has(#editModal[style*="flex"]) { overflow:hidden }
+#tab-list #listScope { padding:7px; margin-right:12px }
+#tab-list .editBtn { min-width:32px; min-height:32px }
+#backupList { width:100%; padding:8px; margin:8px 0 }
+#backupFeedback { color:var(--muted); font-size:.85em }
+@media(max-width:540px) {
+  #editModal .book-editor { height:100%; max-height:100%; border-radius:0 }
+  .editor-scroll { padding:12px }
+  #editModal .read-entry,#editModal .quote-entry { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #editModal button { min-height:44px }
+  #editModal label { font-size:1em }
+  #editorError:not(:empty) { order:-1; flex-basis:100% }
+}

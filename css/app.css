@@ -1,0 +1,17 @@
+:root { color-scheme: dark; }
+body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; }
+button, a, select { touch-action: manipulation; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #d5b977; outline-offset: 3px; }
+.read-entry, .quote-entry { flex-wrap: wrap; gap: 8px; }
+textarea { box-sizing: border-box; }
+@media (max-width:768px) {
+ body { padding:12px; }
+ button { min-height:44px; }
+ .mobile-topbar { position:sticky; top:0; z-index:950; background:#121212; padding:8px 0; }
+ #searchInput { width:100% !important; }
+ #tab-list > label { display:block; margin:10px 0 !important; }
+ #tab-list table { display:block; overflow-x:auto; }
+ .modal-footer { gap:8px; }
+ .read-entry input, .quote-entry input { min-width:100px; }
+ #constellationCanvas { touch-action:none; }
+}

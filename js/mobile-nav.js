@@ -56,11 +56,15 @@
     function openMenu() {
         document.body.classList.add('mobile-menu-open');
         document.querySelector('.tabs')?.setAttribute('aria-expanded', 'true');
+        const tabs = document.querySelector('.tabs');
+        if (tabs) { tabs.inert = false; tabs.removeAttribute('aria-hidden'); }
     }
 
     function closeMenu() {
         document.body.classList.remove('mobile-menu-open');
         document.querySelector('.tabs')?.setAttribute('aria-expanded', 'false');
+        const tabs = document.querySelector('.tabs');
+        if (tabs && isMobile()) { tabs.inert = true; tabs.setAttribute('aria-hidden','true'); }
     }
 
     // Close the drawer whenever a tab is chosen
@@ -202,6 +206,7 @@
         document.body.classList.add('mobile-nav-ready');
 
         buildTopBar();
+        if (isMobile()) closeMenu();
         attachTabCloseListeners();
         injectCoverThumbStyles();
         applyCardCentering();
@@ -217,6 +222,8 @@
         window.addEventListener('resize', () => {
             const nowMobile = isMobile();
             if (nowMobile && !lastMobile) enhanceTableWithCovers();
+            const tabs = document.querySelector('.tabs');
+            if (tabs) { tabs.inert = nowMobile && !document.body.classList.contains('mobile-menu-open'); if (!nowMobile) tabs.removeAttribute('aria-hidden'); }
             lastMobile = nowMobile;
         });
     }

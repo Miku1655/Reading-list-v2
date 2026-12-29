@@ -11,7 +11,9 @@ let cachedPositions = {};    // Cache: mode → positions array
 let cachedStars = null;      // Background stars cached to prevent flicker
 let currentSunIndex = -1;
 
+let constellationInitialized = false;
 function initConstellation() {
+    if (constellationInitialized) { resizeConstellationCanvas(); return; }
     constellationCanvas = document.getElementById(CONSTELLATION_CANVAS_ID);
     if (!constellationCanvas) {
         console.warn('Constellation canvas not found');
@@ -33,6 +35,7 @@ function initConstellation() {
         };
     }
 
+    constellationInitialized = true;
     const modeSelect = document.getElementById('constellationMode');
     const seriesChk  = document.getElementById('showSeriesLines');
     const authorChk  = document.getElementById('showAuthorLines');
@@ -51,9 +54,8 @@ function initConstellation() {
 
     window.addEventListener('resize', constellationDebounce(resizeConstellationCanvas, 200));
 
-    resizeConstellationCanvas();
     prepareConstellationData();
-    renderConstellation();
+    resizeConstellationCanvas();
 }
 
 function updateConstellationSettings() {
@@ -64,7 +66,7 @@ function updateConstellationSettings() {
         showAuthorLines: document.getElementById('showAuthorLines').checked,
         showFavoritesGlow: document.getElementById('showFavoritesGlow').checked
     };
-    localStorage.setItem('settings', JSON.stringify(settings));
+    if(!window.__sharedView)localStorage.setItem('settings', JSON.stringify(settings));
     if (oldMode !== settings.constellation.mode) {
         delete cachedPositions[oldMode];
     }
@@ -74,7 +76,7 @@ function updateConstellationSettings() {
 function resizeConstellationCanvas() {
     if (!constellationCanvas) return;
     const container = constellationCanvas.parentElement;
-    if (!container) return;
+    if (!container || !container.clientWidth || !container.clientHeight) return;
 
     constellationCanvas.width  = container.clientWidth  * devicePixelRatio;
     constellationCanvas.height = container.clientHeight * devicePixelRatio;
@@ -84,7 +86,7 @@ function resizeConstellationCanvas() {
 
     // Invalidate star cache on resize
     cachedStars = null;
-
+    cachedPositions={};
     renderConstellation();
 }
 
@@ -403,7 +405,7 @@ function renderConstellation(force = false) {
     }
 
     let positions = cachedPositions[settings.constellation.mode];
-    if (force || !positions) {
+    if (force || !positions || positions.length!==constellationBooks.length) {
         positions = calculatePositions(settings.constellation.mode);
         cachedPositions[settings.constellation.mode] = positions;
     }
@@ -457,7 +459,7 @@ function renderConstellation(force = false) {
     });
 
     // Hover & click
-    constellationCanvas.onmousemove = (e) => {
+    constellationCanvas.onpointermove = (e) => {
         const rect = constellationCanvas.getBoundingClientRect();
         const mx   = (e.clientX - rect.left) * (constellationCanvas.width  / rect.width)  / devicePixelRatio;
         const my   = (e.clientY - rect.top)  * (constellationCanvas.height / rect.height) / devicePixelRatio;
@@ -476,21 +478,21 @@ function renderConstellation(force = false) {
             tooltip.style.left = (e.clientX - tooltipWidth / 2) + 'px';
             tooltip.style.top  = (e.clientY - 180) + 'px';
             tooltip.innerHTML  = `
-                <strong>${hoveredBook.title}</strong><br>
-                ${hoveredBook.author}<br>
+                <strong>${escapeHTML(hoveredBook.title)}</strong><br>
+                ${escapeHTML(hoveredBook.author)}<br>
                 Rating: ${hoveredBook.rating || '—'} • Pages: ${hoveredBook.pages || '?'}
             `;
         } else {
             tooltip.style.display = 'none';
         }
     };
-    constellationCanvas.onclick = () => {
+    constellationCanvas.onclick = (e) => {
+        constellationCanvas.onpointermove(e);
         if (hoveredBook) {
-            editingBook = hoveredBook;
             openEditModal(hoveredBook);
         }
     };
-    constellationCanvas.onmouseleave = () => {
+    constellationCanvas.onpointerleave = () => {
         tooltip.style.display = 'none';
         hoveredBook = null;
     };

@@ -1,0 +1,7 @@
+body { padding:24px; min-width:800px; }
+.tabs { display:flex; flex-wrap:wrap; gap:8px; }
+.tab { min-height:40px; }
+table { width:100%; }
+#searchInput { max-width:450px; }
+.modal-footer { position:sticky; bottom:0; }
+button { cursor:pointer; }

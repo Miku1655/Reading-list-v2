@@ -36,6 +36,7 @@ function clearChallengeForm() {
     document.getElementById("challengeValue").value = "";
     document.getElementById("challengeTarget").value = "5";
     document.getElementById("challengeYearly").checked = false;
+    document.getElementById("challengeYearLabel").style.display="none";
     document.getElementById("challengeYear").value = getCurrentYear();
 }
 
@@ -65,10 +66,10 @@ function renderChallengesList() {
         li.style.background = "#222";
         li.style.borderRadius = "6px";
         li.innerHTML = `
-            <strong>${c.name}</strong> 
-            <small style="color:#aaa;">(${c.type}: ${c.value})</small>
+            <strong>${escapeHTML(c.name)}</strong> 
+            <small style="color:#aaa;">(${c.type}: ${escapeHTML(c.value)})</small>
             ${c.yearly ? `<br><small>Year: ${c.year}</small>` : ''}
-            ${c.description ? `<br><small>${c.description}</small>` : ''}
+            ${c.description ? `<br><small>${escapeHTML(c.description)}</small>` : ''}
             <br>
             Progress: ${progress.current} / ${c.targetCount} 
             ${isComplete ? ' ✓ Completed!' : ''}
@@ -91,15 +92,15 @@ function deleteChallenge(id) {
 }
 
 function calculateChallengeProgress(challenge) {
-    let matchingBooks = books.filter(b => {
+    let matchingBooks = readingBooks().filter(b => {
         if (b.exclusiveShelf !== "read") return false;
         if (challenge.yearly && challenge.year) {
-            const latestFinish = getLatestFinished(b);
-            if (!latestFinish) return false;
-            if (new Date(latestFinish).getFullYear() !== challenge.year) return false;
+            if (!(b.reads || []).some(r => r.finished && new Date(r.finished).getFullYear() === challenge.year)) return false;
         }
 
         switch (challenge.type) {
+            case "shelf": return b.shelves.includes(challenge.value);
+            case "language": return b.language.toLowerCase()===challenge.value.toLowerCase();
             case "tag": return (b.tags || []).includes(challenge.value);
             case "author": return b.author?.toLowerCase().includes(challenge.value.toLowerCase());
             case "country": return b.country?.toLowerCase() === challenge.value.toLowerCase();

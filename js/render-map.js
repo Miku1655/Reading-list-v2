@@ -26,6 +26,9 @@ svg.querySelectorAll("path").forEach(path => {
         return; // skip invalid/no id
     }
 
+    path.classList.remove("read");
+    path.onmouseenter = null; path.onmouseleave = null;
+    if (group) group.querySelectorAll("path").forEach(p => p.classList.remove("read"));
     const data = countriesRead[code];
     if (data && data.count > 0) {
         // Color the actual path (works for both standalone and inside group)
@@ -37,7 +40,7 @@ svg.querySelectorAll("path").forEach(path => {
         }
 
         // Tooltip (keep attached to the hovered path)
-        path.addEventListener("mouseenter", e => {
+        path.onmouseenter = e => {
             let fullName = code;
             for (const [name, iso] of Object.entries(countryToIso)) {
                 if (iso.toUpperCase() === code) {
@@ -45,22 +48,22 @@ svg.querySelectorAll("path").forEach(path => {
                     break;
                 }
             }
-            let html = `${fullName} (${code}): ${data.count} book${data.count > 1 ? 's' : ''}<br>`;
+            let html = `${escapeHTML(fullName)} (${code}): ${data.count} book${data.count > 1 ? 's' : ''}<br>`;
             if (data.titles.length <= 5) {
-                html += data.titles.map(t => `• ${t}`).join("<br>");
+                html += data.titles.map(t => `• ${escapeHTML(t)}`).join("<br>");
             } else {
-                html += data.titles.slice(0,5).map(t => `• ${t}`).join("<br>") +
+                html += data.titles.slice(0,5).map(t => `• ${escapeHTML(t)}`).join("<br>") +
                         `<br>+ ${data.titles.length - 5} more`;
             }
             tooltip.innerHTML = html;
             tooltip.style.display = "block";
             tooltip.style.left = (e.clientX + 15) + "px";
             tooltip.style.top = (e.clientY + 15) + "px";
-        });
+        };
 
-        path.addEventListener("mouseleave", () => {
+        path.onmouseleave = () => {
             tooltip.style.display = "none";
-        });
+        };
     }
 });
 }

@@ -16,7 +16,7 @@ function renderTimeline() {
     // ── Build filter bar ──────────────────────────────────────────────────────
     // Collect all years that have finished reads
     const allEntries = [];
-    books.forEach(b => {
+    readingBooks().forEach(b => {
         if (b.reads) {
             b.reads.forEach(read => {
                 if (read.finished) {
@@ -39,7 +39,7 @@ function renderTimeline() {
 
     // Unique shelves (exclusive + extra)
     const allShelves = new Set();
-    books.forEach(b => {
+    readingBooks().forEach(b => {
         if (b.exclusiveShelf) allShelves.add(b.exclusiveShelf);
         (b.shelves || []).forEach(s => allShelves.add(s));
     });
@@ -143,7 +143,7 @@ function renderTimeline() {
                 }
                 const textDiv = document.createElement("span");
                 const readDate = entry.date.toLocaleDateString(userLocale);
-                textDiv.innerHTML = `<strong>${entry.book.title}</strong> by ${entry.book.author || "Unknown"} (${entry.book.rating || "unrated"}) — finished ${readDate}`;
+                textDiv.innerHTML = `<strong>${escapeHTML(entry.book.title)}</strong> by ${escapeHTML(entry.book.author || "Unknown")} (${entry.book.rating || "unrated"}) — finished ${readDate}`;
                 li.appendChild(textDiv);
                 ul.appendChild(li);
             });

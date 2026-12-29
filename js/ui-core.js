@@ -27,6 +27,7 @@ function moveNotePopup(e) {
     notePopup.style.top = (e.clientY + 20) + "px";
 }
 function switchTab(name) {
+    if(window.__sharedView && ['battle','options','challenges','quotes','search'].includes(name))return;
     // Update active classes
     document.querySelectorAll(".tab").forEach(t => {
         t.classList.toggle("active", t.dataset.tab === name);
@@ -37,10 +38,11 @@ function switchTab(name) {
     });
 
     // Save the current tab
-    localStorage.setItem(TAB_KEY, name);
+    if (!window.__sharedView) localStorage.setItem(TAB_KEY, name);
 
     // Tab-specific renders
     if (name === "options") {
+        if(typeof refreshOptions==='function')refreshOptions();
         renderShelfManager();
         updateCoversCount();
         document.getElementById("battleRankingLimitInput").value =
@@ -80,11 +82,11 @@ function switchTab(name) {
     
     if (name === "constellation") {
         if (!constellationCanvas) initConstellation();
-        renderConstellation();
+        else {prepareConstellationData();resizeConstellationCanvas();}
     }
    
     if (name === "quiz") {
-        renderQuiz();
+        window.renderQuiz();
     }
     
     if (name === "stats") {
@@ -94,6 +96,7 @@ function switchTab(name) {
     if (name === "challenges") {
         loadGoalsForYear();
         renderChallengesTab?.();
+        renderChallengesList();
     }
 
     if (name === "search") {
@@ -132,7 +135,7 @@ function renderAll() {
     }
     
     if (document.getElementById("tab-quiz")?.classList.contains("active")) {
-        renderQuiz();
+        window.renderQuiz();
     }
 
     if (document.getElementById("tab-battle")?.classList.contains("active")) {
@@ -167,14 +170,14 @@ function renderShelfManager() {
         const div = document.createElement("div");
         div.style.marginBottom = "8px";
         div.innerHTML = `
-            <input type="text" value="${shelf}" style="width:150px;" class="shelfName">
+            <input type="text" value="${escapeHTML(shelf)}" style="width:150px;" class="shelfName">
             <input type="color" value="${shelfColors[shelf] || '#888888'}" class="shelfColor">
             <button class="renameShelf">Rename</button>
             <button class="deleteShelf">Delete</button>
         `;
         container.appendChild(div);
         div.querySelector(".shelfColor").addEventListener("input", e => {
-            shelfColors[shelf] = e.target.value;
+            shelfColors={...shelfColors,[shelf]:e.target.value};
             localStorage.setItem(SHELF_COLORS_KEY, JSON.stringify(shelfColors));
             renderTable();
         });
@@ -182,26 +185,23 @@ function renderShelfManager() {
             const newName = div.querySelector(".shelfName").value.trim();
             if (!newName || newName === shelf) return;
             if (!confirm(`Rename "${shelf}" → "${newName}" everywhere?`)) return;
-            books.forEach(b => {
-                if (b.shelves) b.shelves = b.shelves.map(s => s === shelf ? newName : s);
-            });
-            shelfColors[newName] = shelfColors[shelf] || '#888888';
-            delete shelfColors[shelf];
-            localStorage.setItem(SHELF_COLORS_KEY, JSON.stringify(shelfColors));
-            saveBooksToLocal();
-            renderAll();
+            changeShelf(shelf,newName);
         });
         div.querySelector(".deleteShelf").addEventListener("click", () => {
-            if (!confirm(`Remove shelf "${shelf}" from all books?`)) return;
-            books.forEach(b => {
-                if (b.shelves) b.shelves = b.shelves.filter(s => s !== shelf);
-            });
-            delete shelfColors[shelf];
-            localStorage.setItem(SHELF_COLORS_KEY, JSON.stringify(shelfColors));
-            saveBooksToLocal();
-            renderAll();
+            if (confirm(`Remove shelf "${shelf}" from all books?`)) changeShelf(shelf,null);
         });
     });
+}
+function changeShelf(shelf,name) {
+    const next=books.map(b=>({...b,shelves:[...new Set(b.shelves.map(s=>s===shelf?name:s).filter(Boolean))]}));
+    const colors={...shelfColors};
+    if(name && Object.hasOwn(colors,shelf)) Object.defineProperty(colors,name,{value:colors[shelf],enumerable:true,configurable:true});
+    delete colors[shelf];
+    const updated=challenges.map(c=>name&&c.type==='shelf'&&c.value===shelf?{...c,value:name}:c);
+    try {
+        commitLibrary(next,{[SHELF_COLORS_KEY]:JSON.stringify(colors),[CHALLENGES_KEY]:JSON.stringify(updated)});
+        shelfColors=colors;challenges=updated;renderAll();
+    } catch (e) {alert(e.message);}
 }
 function updateSortIndicators() {
     document.querySelectorAll(".sort").forEach(s => s.textContent = "");
@@ -212,13 +212,6 @@ function updateSortIndicators() {
     } else {
         document.getElementById("recentSortIndicator").textContent = sortState.direction === -1 ? "▼" : "▲";
     }
-}
-function loadGoalsForYear() {
-    const year = Number(document.getElementById("goalYear").value) || new Date().getFullYear();
-    document.getElementById("goalYear").value = year;
-    const g = goals[year] || {};
-    document.getElementById("yearBooksGoal").value = g.books || "";
-    document.getElementById("yearPagesGoal").value = g.pages || "";
 }
 function renderChallengesTab() {
     const container = document.getElementById("challengesProgressContainer");
@@ -293,7 +286,10 @@ function renderChallengesTab() {
 
 // Initial load (called from ui-events.js after DOM ready)
 function initApp() {
-    const savedTab = localStorage.getItem(TAB_KEY) || "list";
+    loadLocalData();
+    let savedTab = localStorage.getItem(TAB_KEY) || "list";
+    if(typeof uiPreferences!=='undefined'&&uiPreferences.startupTab!=='remember')savedTab=uiPreferences.startupTab;
+    if (!document.getElementById(`tab-${savedTab}`)) savedTab = "list";
     switchTab(savedTab);
     renderAll();
     document.getElementById("goalYear").value = new Date().getFullYear();

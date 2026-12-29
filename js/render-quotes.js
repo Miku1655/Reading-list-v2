@@ -44,7 +44,7 @@ function renderQuotes() {
     container.innerHTML = "<p>Loading quotes...</p>";
 
     const allQuotes = [];
-    books.forEach(book => {
+    readingBooks().forEach(book => {
         (book.quotes || []).forEach(quote => {
             if (quote.text?.trim()) {
                 if (quote.id === undefined) {
@@ -108,11 +108,11 @@ function renderQuotes() {
             const favStar  = q.favorite ? "★" : "☆";
 
             html += `
-                <div class="quote-item" data-quote-id="${q.id}" draggable="${getQuotesSortMode() === 'custom' ? 'true' : 'false'}" style="margin:16px 0; padding:12px; background:#222; border-radius:6px; border-left:4px solid #555;">
-                    <blockquote style="margin:0 0 8px; font-style:italic; white-space:pre-wrap;">"${q.text}"</blockquote>
+                <div class="quote-item" data-quote-id="${escapeHTML(q.id)}" draggable="${getQuotesSortMode() === 'custom' ? 'true' : 'false'}" style="margin:16px 0; padding:12px; background:#222; border-radius:6px; border-left:4px solid #555;">
+                    <blockquote style="margin:0 0 8px; font-style:italic; white-space:pre-wrap;">"${escapeHTML(q.text)}"</blockquote>
                     <div style="color:#aaa; font-size:0.9em; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                         <div>
-                            — <strong>${q.book.title}</strong> by ${q.book.author || "Unknown"}
+                            — <strong>${escapeHTML(q.book.title)}</strong> by ${escapeHTML(q.book.author || "Unknown")}
                             ${pageStr  ? ` (${pageStr})` : ""}
                             ${dateStr  ? ` • ${dateStr}` : ""}
                             <span style="margin-left:8px; cursor:pointer; font-size:1.2em;" class="toggle-favorite" data-fav="${q.favorite ? 'true' : 'false'}">${favStar}</span>
@@ -120,10 +120,10 @@ function renderQuotes() {
                         <button class="edit-quote-btn" style="padding:4px 10px; font-size:0.85em;">Edit</button>
                     </div>
                     <div class="edit-quote-form" style="display:none; margin-top:12px; padding:12px; background:#1a1a1a; border-radius:6px;">
-                        <textarea class="edit-quote-text" style="width:100%; height:80px; resize:vertical;">${q.text}</textarea>
+                        <textarea class="edit-quote-text" style="width:100%; height:80px; resize:vertical;">${escapeHTML(q.text)}</textarea>
                         <div style="margin:8px 0; display:flex; gap:12px; flex-wrap:wrap;">
                             <label>Page: <input type="number" class="edit-quote-page" value="${q.page ?? ''}" min="1" style="width:80px;"></label>
-                            <label>Date: <input type="date" class="edit-quote-date" value="${q.date ? new Date(q.date).toISOString().split('T')[0] : ''}"></label>
+                            <label>Date: <input type="date" class="edit-quote-date" value="${q.date ? localDateInput(q.date) : ''}"></label>
                             <label>Favorite: <input type="checkbox" class="edit-quote-fav" ${q.favorite ? 'checked' : ''}></label>
                         </div>
                         <div style="text-align:right; margin-top:8px;">
@@ -150,13 +150,13 @@ function renderQuotes() {
             btn.addEventListener("click", e => {
                 const item = e.target.closest(".quote-item");
                 const id   = item.dataset.quoteId;
-                const originalQuote = books.flatMap(b => b.quotes || []).find(q => q.id === id);
+                const originalQuote = readingBooks().flatMap(b => b.quotes || []).find(q => String(q.id) === id);
                 if (!originalQuote) return;
 
                 originalQuote.text     = item.querySelector(".edit-quote-text").value.trim();
                 originalQuote.page     = Number(item.querySelector(".edit-quote-page").value) || null;
                 const dateVal          = item.querySelector(".edit-quote-date").value;
-                originalQuote.date     = dateVal ? new Date(dateVal).getTime() : null;
+                if(dateVal!==localDateInput(originalQuote.date))originalQuote.date=normalizeDate(dateVal);
                 originalQuote.favorite = item.querySelector(".edit-quote-fav").checked;
 
                 saveBooksToLocal();
@@ -174,7 +174,7 @@ function renderQuotes() {
             btn.addEventListener("click", e => {
                 if (!confirm("Are you sure you want to remove this quote? This cannot be undone.")) return;
                 const id = e.target.closest(".quote-item").dataset.quoteId;
-                books.forEach(book => { book.quotes = book.quotes?.filter(q => q.id !== id) || []; });
+                readingBooks().forEach(book => { book.quotes = book.quotes?.filter(q => String(q.id) !== id) || []; });
                 saveBooksToLocal();
                 renderQuotes();
             });
@@ -183,7 +183,7 @@ function renderQuotes() {
         container.querySelectorAll(".toggle-favorite").forEach(star => {
             star.addEventListener("click", e => {
                 const id = e.target.closest(".quote-item").dataset.quoteId;
-                const originalQuote = books.flatMap(b => b.quotes || []).find(q => q.id === id);
+                const originalQuote = readingBooks().flatMap(b => b.quotes || []).find(q => String(q.id) === id);
                 if (!originalQuote) return;
                 originalQuote.favorite = !originalQuote.favorite;
                 saveBooksToLocal();
@@ -198,21 +198,23 @@ function renderQuotes() {
     renderFilteredQuotes();
 
     // Wire filter controls
-    document.getElementById("quoteBookFilter")?.addEventListener("change", renderFilteredQuotes);
-    document.getElementById("quoteSearchInput")?.addEventListener("input", _quotesDebounce(renderFilteredQuotes, 300));
-    document.getElementById("quoteFavoritesOnly")?.addEventListener("change", renderFilteredQuotes);
+    document.getElementById("quoteBookFilter").onchange = renderFilteredQuotes;
+    document.getElementById("quoteSearchInput").oninput = _quotesDebounce(renderFilteredQuotes, 300);
+    document.getElementById("quoteFavoritesOnly").onchange = renderFilteredQuotes;
 
     const sortSelect = document.getElementById("quotesSortSelect");
     if (sortSelect) {
         sortSelect.value = getQuotesSortMode();
-        sortSelect.addEventListener("change", e => {
+        sortSelect.onchange = e => {
             setQuotesSortMode(e.target.value);
             renderFilteredQuotes();
-        });
+        };
     }
 }
 
 function attachDragAndDrop(container) {
+    if (container.dataset.dragReady) return;
+    container.dataset.dragReady = "true";
     let dragged = null;
 
     const handleDragOver = _quotesDebounce(e => {
@@ -252,10 +254,12 @@ function getDragAfterElement(container, y) {
 }
 
 function saveCustomOrder(container) {
-    [...container.querySelectorAll('.quote-item')].forEach((item, newIndex) => {
-        const id = item.dataset.quoteId;
-        const originalQuote = books.flatMap(b => b.quotes || []).find(q => q.id === id);
-        if (originalQuote) originalQuote.customOrder = newIndex;
-    });
+    const all = readingBooks().flatMap(b => b.quotes || []).filter(q => q.text?.trim()).sort((a,b) => (a.customOrder ?? Infinity) - (b.customOrder ?? Infinity));
+    const ids = [...container.querySelectorAll('.quote-item')].map(item => item.dataset.quoteId);
+    const visible = new Set(ids);
+    const reordered = ids.map(id => all.find(q => String(q.id) === id)).filter(Boolean);
+    let next = 0;
+    const merged = all.map(q => visible.has(String(q.id)) ? reordered[next++] : q);
+    merged.forEach((quote,index) => { quote.customOrder = index; });
     saveBooksToLocal();
 }

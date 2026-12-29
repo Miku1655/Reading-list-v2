@@ -1,12 +1,13 @@
 function renderStats() {
+    clearTimeout(window.cumulativeChartTimer);
     const container = document.getElementById("stats");
     const ctx = document.getElementById("statsChart").getContext("2d");
     if (window.statsChart && typeof window.statsChart.destroy === 'function') {
         window.statsChart.destroy();
     }
     const perYear = calculatePerYear();
-    const readBooks = books.filter(b => b.exclusiveShelf === "read");
-    const dnfBooks = books.filter(b => b.exclusiveShelf === "dnf");
+    const readBooks = readingBooks().filter(b => b.exclusiveShelf === "read");
+    const dnfBooks = readingBooks().filter(b => b.exclusiveShelf === "dnf");
     const pagesRead = readBooks.reduce((s, b) => s + (b.pages || 0) * getReadCount(b), 0);
 
     const ratedBooks = readBooks.filter(b => b.rating > 0);
@@ -14,7 +15,7 @@ function renderStats() {
         ? (ratedBooks.reduce((sum, b) => sum + b.rating, 0) / ratedBooks.length).toFixed(2)
         : '—';
     
-    const authorStats = {};
+    const authorStats = Object.create(null);
     readBooks.forEach(b => {
         const auth = b.author || "Unknown";
         if (!authorStats[auth]) authorStats[auth] = { count: 0, ratingSum: 0, rated: 0 };
@@ -56,7 +57,7 @@ function renderStats() {
     let html = '<div class="stats-upper">';
     html += '<div class="stats-block"><h2>Overall Stats</h2>';
     html += '<div class="stats-grid">';
-    html += `<div>Total books</div><div>${books.length || 0}</div>`;
+    html += `<div>Total books</div><div>${readingBooks().length || 0}</div>`;
     html += `<div>Read</div><div>${readBooks.length}</div>`;
     html += `<div>DNF</div><div>${dnfBooks.length}</div>`;
     html += `<div>Pages read (× count)</div><div>${pagesRead}</div>`;
@@ -65,28 +66,28 @@ function renderStats() {
     html += '</div></div>';
     html += '<div class="stats-block"><h2>Favorite Authors</h2><div class="stats-list">';
     html += '<strong>By books read:</strong><br>';
-    topByCount.forEach(([a, s]) => html += `• ${a}: ${s.count} book${s.count > 1 ? 's' : ''}<br>`);
+    topByCount.forEach(([a, s]) => html += `• ${escapeHTML(a)}: ${s.count} book${s.count > 1 ? 's' : ''}<br>`);
     html += `<br><strong>By average rating (min ${minAuthorBooks} books):</strong><br>`;
     if (topByAvg.length === 0) html += "No authors meet minimum<br>";
-    topByAvg.forEach(([a, avg, rated]) => html += `• ${a}: ${avg} (${rated} rated)<br>`);
+    topByAvg.forEach(([a, avg, rated]) => html += `• ${escapeHTML(a)}: ${avg} (${rated} rated)<br>`);
     html += '</div></div>';
     html += '<div class="stats-block"><h2>Personal Records</h2><div class="stats-list">';
-    if (longest) html += `Longest book: <strong>${longest.title}</strong> (${longest.pages} pages)<br>`;
-    if (shortest) html += `Shortest book: <strong>${shortest.title}</strong> (${shortest.pages} pages)<br>`;
-    if (mostReread && getReadCount(mostReread) > 1) html += `Most re-read: <strong>${mostReread.title}</strong> (${getReadCount(mostReread)} times)<br>`;
+    if (longest) html += `Longest book: <strong>${escapeHTML(longest.title)}</strong> (${longest.pages} pages)<br>`;
+    if (shortest) html += `Shortest book: <strong>${escapeHTML(shortest.title)}</strong> (${shortest.pages} pages)<br>`;
+    if (mostReread && getReadCount(mostReread) > 1) html += `Most re-read: <strong>${escapeHTML(mostReread.title)}</strong> (${getReadCount(mostReread)} times)<br>`;
     if (maxYearBooksYear) html += `Most books in a year: ${maxYearBooks} (${maxYearBooksYear})<br>`;
     if (maxYearPagesYear) html += `Most pages in a year: ${maxYearPages} (${maxYearPagesYear})<br>`;
     html += '</div></div>';
     html += '<div class="stats-block"><h2>Reading Speed</h2><div class="stats-list">';
     html += `<strong>Average:</strong> ${speeds.avg} pages/day<br>`;
-    if (speeds.fastest) html += `<strong>Fastest:</strong> ${speeds.fastest.book.title} (${speeds.fastest.speed.toFixed(1)} p/d over ${speeds.fastest.days.toFixed(1)} days)<br>`;
-    if (speeds.slowest) html += `<strong>Slowest:</strong> ${speeds.slowest.book.title} (${speeds.slowest.speed.toFixed(1)} p/d over ${speeds.slowest.days.toFixed(1)} days)<br>`;
+    if (speeds.fastest) html += `<strong>Fastest:</strong> ${escapeHTML(speeds.fastest.book.title)} (${speeds.fastest.speed.toFixed(1)} p/d over ${speeds.fastest.days.toFixed(1)} days)<br>`;
+    if (speeds.slowest) html += `<strong>Slowest:</strong> ${escapeHTML(speeds.slowest.book.title)} (${speeds.slowest.speed.toFixed(1)} p/d over ${speeds.slowest.days.toFixed(1)} days)<br>`;
     html += '</div></div>';
     html += '<div class="stats-block"><h2>Book Status</h2><div class="stats-list">';
     statusData.labels.forEach((label, i) => {
         const count = statusData.values[i];
         const perc = dist.totalBooks > 0 ? (count / dist.totalBooks * 100).toFixed(0) : 0;
-        html += `${label}: ${count} (${perc}%)<br>`;
+        html += `${escapeHTML(label)}: ${count} (${perc}%)<br>`;
     });
     html += `Total books: ${dist.totalBooks}`;
     html += '</div></div>';
@@ -106,7 +107,7 @@ if (dist.readCount === 0) {
     html += '<div class="stats-scroll-container stats-list">';
     langEntries.forEach(item => {
         const perc = (item.count / dist.readCount * 100).toFixed(0);
-        html += `<div>• ${item.label}: ${item.count} (${perc}%)</div>`;
+        html += `<div>• ${escapeHTML(item.label)}: ${item.count} (${perc}%)</div>`;
     });
     html += '</div>';
     html += `<br><small>Among ${dist.readCount} read books • ${langEntries.length} unique</small>`;
@@ -127,7 +128,7 @@ if (dist.readCount === 0) {
     html += '<div class="stats-scroll-container stats-list">';
     countryEntries.forEach(item => {
         const perc = (item.count / dist.readCount * 100).toFixed(0);
-        html += `<div>• ${item.label}: ${item.count} (${perc}%)</div>`;
+        html += `<div>• ${escapeHTML(item.label)}: ${item.count} (${perc}%)</div>`;
     });
     html += '</div>';
     html += `<br><small>Among ${dist.readCount} read books • ${countryEntries.length} unique</small>`;
@@ -148,7 +149,7 @@ if (dist.readCount === 0) {
     html += '<div class="stats-scroll-container stats-list">';
     genreEntries.forEach(item => {
         const perc = (item.count / dist.readCount * 100).toFixed(0);
-        html += `<div>• ${item.label}: ${item.count} (${perc}%)</div>`;
+        html += `<div>• ${escapeHTML(item.label)}: ${item.count} (${perc}%)</div>`;
     });
     html += '</div>';
     html += `<br><small>Among ${dist.readCount} read books • ${genreEntries.length} unique</small>`;
@@ -254,7 +255,8 @@ html += '</div>';
         window.cumulativeChart.destroy();
     }
 
-    setTimeout(() => {
+    window.cumulativeChartTimer = setTimeout(() => {
+        if (window.cumulativeChart && typeof window.cumulativeChart.destroy === "function") window.cumulativeChart.destroy();
         if (labels.length > 0) {
             let cumBooks = 0;
             let cumPages = 0;

@@ -10,7 +10,7 @@ async function generateShareLink() {
 
     const shareId = currentUser.uid;
 
-    const publicBooks = books.map(b => ({
+    const publicBooks = books.filter(b=>b.exclusiveShelf!=="owned-only").map(b => ({
         title:          b.title,
         author:         b.author,
         series:         b.series         || null,
@@ -39,8 +39,8 @@ async function generateShareLink() {
     const publicProfile = {
         nick:            profile.nick             || "",
         bio:             profile.bio              || "",
-        favourites:      profile.favourites       || [],
-        favouriteSeries: profile.favouriteSeries  || [],
+        favourites:      profile.favourites.filter(id=>publicBooks.some(b=>b.importOrder===id)),
+        favouriteSeries: profile.favouriteSeries.filter(name=>publicBooks.some(b=>b.series===name)),
         // IMPORTANT: Keep data: URLs here! They work fine in public shares
         picture: profile.picture || null
     };
@@ -58,7 +58,7 @@ async function generateShareLink() {
         // Keep the search profile index in sync with updated booksCount
         await publishProfile?.();
 
-        const url = `${location.origin}${location.pathname}?view=${shareId}`;
+        const url = shareLinkUrl(shareId);
         localStorage.setItem(SHARE_KEY, shareId);
         updateShareUI(url);
 
@@ -104,12 +104,11 @@ function updateShareUI(url) {
     }
 }
 
-async function loadSharedView(shareId) {
+async function loadSharedView(shareId,publicData) {
     const banner = document.getElementById("sharedViewBanner");
 
     try {
-        const snap = await db.ref("public/" + shareId).once("value");
-        const data = snap.val();
+        const data=publicData || (await db.ref('public/'+shareId).once('value')).val();
 
         if (!data) {
             if (banner) {
@@ -120,15 +119,17 @@ async function loadSharedView(shareId) {
         }
 
         // Load shared data into global state
-        books   = data.books || [];
+        books=normalizeBooks(data.books || []);
+        clearTimeout(profileSaveTimeout);
+        cachedPositions={};
+        document.getElementById('listScope').value='library';
+        document.getElementById('shelfFilter').value='all';
+        document.getElementById('searchInput').value='';
 
         // Restore profile — always fall back gracefully so nick/bio/favourites all work
-        profile = data.profile || {};
-        if (!profile.favourites)      profile.favourites      = [];
-        if (!profile.favouriteSeries) profile.favouriteSeries = [];
-
+        profile = normalizeProfile(data.profile);
         // Restore reading goals if present (used in challenges/stats tab)
-        goals = data.goals || {};
+        goals = normalizeGoals(data.goals);
 
         shelfColors = {};
 
@@ -142,7 +143,7 @@ async function loadSharedView(shareId) {
 
         if (banner) {
             banner.innerHTML = `
-                👁 Viewing <strong>${nick}'s reading list</strong>
+                👁 Viewing <strong>${escapeHTML(nick)}'s reading list</strong>
                 <span style="color:#5a8a5a;">(read-only${sharedDate ? " · last updated " + sharedDate : ""})</span>
                 &emsp;
                 <a href="${location.origin}${location.pathname}"
@@ -159,11 +160,13 @@ async function loadSharedView(shareId) {
         const picEl  = document.getElementById("profilePic");
         if (nickEl) nickEl.value  = profile.nick  || "";
         if (bioEl)  bioEl.value   = profile.bio   || "";
-        if (picEl && profile.picture) picEl.src   = profile.picture;
+        if (picEl) picEl.src=profile.picture||defaultAvatar;
+        for(const field of [nickEl,bioEl,document.getElementById('profilePicInput')])if(field)field.disabled=true;
+        switchTab('list');
 
         // Hide controls that don't apply to a viewer
         [
-            "#addBook",
+            "#addBook","#listScope",
             "#sortRecent",
             "#filterInfo",
             ".tab[data-tab='options']",
@@ -182,7 +185,7 @@ async function loadSharedView(shareId) {
     } catch (err) {
         if (banner) {
             banner.style.cssText = "display:block; background:#2a1a1a; border:1px solid #5a3a3a; color:#c66; padding:10px 16px; margin-bottom:12px; border-radius:6px; font-size:0.95em;";
-            banner.innerHTML = `⚠ Failed to load shared list: ${err.message}`;
+            banner.textContent = `⚠ Failed to load shared list: ${err.message}`;
         }
         return false;
     }

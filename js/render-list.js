@@ -10,13 +10,14 @@ function populateShelfFilter() {
     select.innerHTML   = '<option value="all">all</option>';
     const set = new Set();
     books.forEach(b => {
+        if (document.getElementById("listScope").value==="owned" ? !b.owned : b.exclusiveShelf === "owned-only") return;
         if (b.exclusiveShelf) set.add(b.exclusiveShelf);
         (b.shelves || []).forEach(s => set.add(s));
     });
     [...set].sort().forEach(s => {
         const opt = document.createElement("option");
         opt.value       = s;
-        opt.textContent = s;
+        opt.textContent = s==='owned-only'?'Owned only':s;
         select.appendChild(opt);
     });
     if (currentValue && currentValue !== "all" && [...set].includes(currentValue)) {
@@ -45,7 +46,7 @@ function filterBooksByQuery(list, query) {
 
             // cover
             } else if ((m = term.match(/^cover[:=] *(true|1|false|0)$/i))) {
-                const wantCover = m[1] === "true" || m[1] === "1";
+                const wantCover = m[1].toLowerCase() === "true" || m[1] === "1";
                 match = match && (!!book.coverUrl === wantCover);
 
             // year
@@ -54,7 +55,7 @@ function filterBooksByQuery(list, query) {
                 match = match && applyOp(book.year, m[1] || "=", Number(m[2]));
 
             // lang
-            } else if ((m = term.match(/^lang(?:uage)?:?(.*)$/i))) {
+            } else if ((m = term.match(/^lang(?:uage)?:(.*)$/i))) {
                 const val = m[1];
                 if (val === "" || val === "none") {
                     match = match && !book.language;
@@ -72,7 +73,7 @@ function filterBooksByQuery(list, query) {
                 match = match && readYears.some(y => applyOp(y, op, num));
 
             // country
-            } else if ((m = term.match(/^country?:?(.*)$/i))) {
+            } else if ((m = term.match(/^country:(.*)$/i))) {
                 const val = m[1];
                 if (val === "" || val === "none") {
                     match = match && !book.country;
@@ -81,7 +82,7 @@ function filterBooksByQuery(list, query) {
                 }
 
             // genre
-            } else if ((m = term.match(/^genre?:?(.*)$/i))) {
+            } else if ((m = term.match(/^genre:(.*)$/i))) {
                 const val = m[1];
                 if (val === "" || val === "none") {
                     match = match && !book.genre;
@@ -90,7 +91,7 @@ function filterBooksByQuery(list, query) {
                 }
 
             // tag
-            } else if ((m = term.match(/^tag:?(.*)$/i))) {
+            } else if ((m = term.match(/^tag:(.*)$/i))) {
                 const val = m[1];
                 if (val === "" || val === "none") {
                     match = match && (!book.tags || book.tags.length === 0);
@@ -100,28 +101,23 @@ function filterBooksByQuery(list, query) {
                 }
 
             // added
-            } else if ((m = term.match(/^added([<>=!]+)?(.+)$/i))) {
+            } else if ((m = term.match(/^added([:<>=!]+)?(.+)$/i))) {
                 const op  = m[1] || "=";
                 const raw = m[2].trim();
                 if (raw === "none") {
                     match = match && !book.dateAdded;
                 } else {
                     if (!book.dateAdded) { match = false; continue; }
-                    const rhsTs = raw.match(/^\d{4}$/)
-                        ? new Date(`${raw}-01-01`).getTime()
-                        : new Date(raw).getTime();
-                    if (isNaN(rhsTs)) { match = false; continue; }
-                    if (raw.match(/^\d{4}$/)) {
-                        const bookYear = new Date(book.dateAdded).getFullYear();
-                        match = match && applyOp(bookYear, op, Number(raw));
-                    } else {
-                        match = match && applyOp(book.dateAdded, op, rhsTs);
-                    }
+                    const byYear=/^\d{4}$/.test(raw);
+                    const rhs=byYear?Number(raw):normalizeDate(raw);
+                    if (rhs==null) return false;
+                    const lhs=byYear?new Date(book.dateAdded).getFullYear():normalizeDate(localDateInput(book.dateAdded));
+                    match=match && applyOp(lhs,op===':'?'=':op,rhs);
                 }
 
             // plain text
             } else {
-                const text = `${book.title} ${book.author} ${book.series || ""} ${book.notes || ""}`.toLowerCase();
+                const text = `${book.title} ${getDisplayTitle(book)} ${book.author} ${book.series || ""} ${book.notes || ""}`.toLowerCase();
                 match = match && text.includes(term);
             }
 
@@ -149,11 +145,12 @@ function renderTable() {
     const tbody       = document.getElementById("tableBody");
     tbody.innerHTML   = "";
 
-    let list = books.slice();
+    const owned = document.getElementById("listScope").value === "owned";
+    let list = books.filter(b => owned ? b.owned === true : b.exclusiveShelf !== "owned-only");
     if (filter !== "all") {
         list = list.filter(b => b.exclusiveShelf === filter || (b.shelves || []).includes(filter));
     }
-    if (hideToReadExceptOwnShelf) {
+    if (!owned && hideToReadExceptOwnShelf) {
         list = list.filter(b => b.exclusiveShelf !== "to-read" || filter === "to-read");
     }
 
@@ -173,22 +170,22 @@ function renderTable() {
 
     list.forEach((book, idx) => {
         const tr = document.createElement("tr");
-        const shelvesDisplay = [book.exclusiveShelf, ...(book.shelves || [])].filter(Boolean)
-            .map(sh => `<span style="background:${shelfColors[sh] || '#888'}; padding:2px 4px; margin-right:2px; border-radius:3px;">${sh}</span>`)
+        const shelvesDisplay = [book.exclusiveShelf === "owned-only" ? "Owned" : book.exclusiveShelf, ...(book.shelves || [])].filter(Boolean)
+            .map(sh => `<span style="background:${shelfColors[sh] || '#888'}; padding:2px 4px; margin-right:2px; border-radius:3px;">${escapeHTML(sh)}</span>`)
             .join("");
-        const coverHtml     = book.coverUrl ? `<img src="${book.coverUrl}" alt="Cover" style="max-height:80px;" onerror="this.style.display='none'">` : "";
+        const coverHtml     = book.coverUrl ? `<img src="${escapeHTML(book.coverUrl)}" alt="Cover" style="max-height:80px;" onerror="this.style.display='none'">` : "";
         const lastReadTs    = getLatestFinished(book);
         const lastReadDisplay = lastReadTs > 0 ? new Date(lastReadTs).toLocaleDateString() : "-";
         const bookEmojis    = book.emojis || [];
         const emojisDisplay = bookEmojis.map(e => e.emoji).join(" ");
         const emojisTooltip = bookEmojis.map(e => `${e.emoji}${e.page ? ` (p.${e.page})` : ""}`).join(", ");
         const emojisHtml    = bookEmojis.length
-            ? `<span style="font-size:1.4em; margin-left:8px;" title="${emojisTooltip}">${emojisDisplay}</span>`
+            ? `<span style="font-size:1.4em; margin-left:8px;" title="${escapeHTML(emojisTooltip)}">${escapeHTML(emojisDisplay)}</span>`
             : "";
         tr.innerHTML = `
-            <td>${showNumbers ? (idx + 1) + ". " : ""}${getDisplayTitle(book)}${book.notes ? ' <span class="noteIcon" style="cursor:help;color:#888;">📝</span>' : ''}${emojisHtml}</td>
+            <td>${showNumbers ? (idx + 1) + ". " : ""}${escapeHTML(getDisplayTitle(book))}${book.notes ? ' <span class="noteIcon" style="cursor:help;color:#888;">📝</span>' : ''}${emojisHtml}</td>
             <td>${book.rating || "-"}</td>
-            <td>${book.author || ""}</td>
+            <td>${escapeHTML(book.author || "")}</td>
             <td>${coverHtml}</td>
             <td>${shelvesDisplay}</td>
             <td>${book.pages || "-"}</td>
@@ -214,7 +211,7 @@ const renderTableDebounced = _listDebounce(renderTable, 200);
 function renderYearGoalProgress() {
     const container = document.getElementById("yearGoalProgressContainer");
     container.innerHTML = "";
-    if (!showYearGoalProgress) return;
+    if (!showYearGoalProgress || document.getElementById("listScope").value==="owned") return;
 
     const currentYear = getCurrentYear();
     const stats       = getYearStats(currentYear);
@@ -338,7 +335,7 @@ function exportCSV() {
             "",                           // Spoiler — not stored
             "",                           // Private Notes — not stored
             readCount     || 0,
-            ""                            // Owned Copies — not stored
+            b.owned ? 1 : 0
         ];
 
         rows.push(row.map(escapeCSV).join(","));
@@ -346,10 +343,5 @@ function exportCSV() {
 
     const csv  = rows.join("\r\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url  = URL.createObjectURL(blob);
-    const a    = document.createElement("a");
-    a.href     = url;
-    a.download = "reading-list-goodreads.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+    saveDownload(blob, "reading-list-goodreads.csv");
 }

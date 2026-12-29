@@ -2,22 +2,24 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Reading List</title>
-    <link rel="stylesheet" href="css/main.css">
-    <link rel="stylesheet" href="css/layout.css">
-    <link rel="stylesheet" href="css/components.css">
-    <link rel="stylesheet" href="css/stats-timeline.css">
-    <link rel="stylesheet" href="css/battle.css">
-    <link rel="stylesheet" href="css/mobile.css">
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/main.css?v=1.3.0">
+    <link rel="stylesheet" href="css/layout.css?v=1.3.0">
+    <link rel="stylesheet" href="css/components.css?v=1.3.0">
+    <link rel="stylesheet" href="css/stats-timeline.css?v=1.3.0">
+    <link rel="stylesheet" href="css/battle.css?v=1.3.0">
+    <link rel="stylesheet" href="css/mobile.css?v=1.3.0">
+    <link rel="stylesheet" href="css/app.css?v=1.3.0">
+<link rel="stylesheet" href="css/preferences.css?v=1.3.0">
+<link rel="stylesheet" href="css/editor.css?v=1.3.0">
 
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="vendor/chart.umd.js?v=1.3.0"></script>
+    <script src="vendor/firebase-app-compat.js?v=1.3.0"></script>
+    <script src="vendor/firebase-auth-compat.js?v=1.3.0"></script>
+    <script src="vendor/firebase-database-compat.js?v=1.3.0"></script>
+    <script src="vendor/html2canvas.min.js?v=1.3.0"></script>
+    <script src="vendor/jspdf.umd.min.js?v=1.3.0"></script>
 </head>
 <body>
 
@@ -43,9 +45,10 @@
 </div>
 
 <section id="tab-list" class="tab-content active">
-    <label>Filter by shelf: <select id="shelfFilter"></select></label>
+    <select id="listScope" aria-label="Collection"><option value="library">Reading list</option><option value="owned">Owned</option></select>
+    <label>Shelf <select id="shelfFilter"></select></label>
     <button id="sortRecent" style="margin-left: 12px;">Sort by recent <span id="recentSortIndicator">▼</span></button>
-    <button id="addBook" style="margin-top:12px;">Add New Book</button>
+    <button id="addBook" style="margin-top:12px;">+ Book</button>
     <label style="margin-left:15px">
         Search: <input type="text" id="searchInput" style="width:300px" placeholder="Search title, author, series or use filters">
         <span id="filterInfo">?</span>
@@ -99,7 +102,7 @@
     <div id="profileContainer" style="max-width:800px; margin:auto;">
         <div style="display:flex; gap:16px; align-items:center; margin-bottom:16px;">
             <div>
-                <img id="profilePic" src="https://placehold.co/100x100?text=?" alt="Profile Picture" style="width:100px;height:100px;object-fit:cover;border:2px solid #555; cursor:pointer; border-radius:50%;">
+                <img id="profilePic" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%232c3039'/%3E%3Ccircle cx='50' cy='35' r='17' fill='%23c5a86a'/%3E%3Cellipse cx='50' cy='90' rx='34' ry='31' fill='%23c5a86a'/%3E%3C/svg%3E" alt="Profile Picture" style="width:100px;height:100px;object-fit:cover;border:2px solid #555; cursor:pointer; border-radius:50%;">
                 <input type="file" id="profilePicInput" accept="image/*" style="display:none;">
             </div>
             <div style="flex:1;">
@@ -185,6 +188,8 @@
         <label>Type: 
             <select id="challengeType">
                 <option value="tag">Tag</option>
+                <option value="shelf">Shelf</option>
+                <option value="language">Language</option>
                 <option value="author">Author</option>
                 <option value="country">Country</option>
                 <option value="series">Series</option>
@@ -690,211 +695,176 @@
     <div id="battlePlayView"></div>
     <div id="battleRankingsView"  style="display:none;"></div>
     <div id="battleStatsView"     style="display:none;"></div>
+    <div id="battleExportView" style="display:none"></div>
     <div id="battleBlacklistView" style="display:none;"></div>
 </section>
  
 <section id="tab-options" class="tab-content">
-    <h3>Import / Export</h3>
-    <label>Import list: <input type="file" id="fileInput" accept=".csv,.json"></label>
-    <button id="exportData">Export JSON</button>
-    <button id="exportCSV" style="margin-left:8px;">Export CSV (Goodreads)</button>
-    <button id="clearStorage" style="margin-left:12px;">Clear local list data</button>
-    <hr style="border:1px solid #333; margin:16px 0;">
-    <div id="generalSettings">
-        <h3>General Settings</h3>
-        <label><input type="checkbox" id="showNumbers" checked> Show row numbers</label><br><br>
-        <label>Min books read for author avg rating: <input type="number" id="minAuthorBooks" min="1" value="2" style="width:80px;"></label><br><br>
-        <label><input type="checkbox" id="showYearGoalProgress" checked> Show current year goal progress bar on List tab</label><br><br>
-        <label><input type="checkbox" id="hideToReadExceptOwn"> Hide to-read books from all shelves except "to-read"</label>
-        <br><br>
-        <label>Display titles in:
-    <select id="titleLangPref">
-        <option value="original">Original language</option>
-        <option value="pl">🇵🇱 Polish (if available)</option>
-        <option value="en">🇬🇧 English (if available)</option>
-        <option value="ja">🇯🇵 Japanese (if available)</option>
-    </select>
-</label>
-    </div>
-    <div id="coversSection">
-        <h3>Covers Management</h3>
-        <p id="coversCount"></p>
-        <label><input type="checkbox" id="showCoversTimeline"> Show book covers in Timeline tab</label><br><br>
-        <button id="fetchAllCovers">Auto-fetch missing covers from Google Books</button><br><br>
-        <button id="clearLocalCovers">Clear all local covers (irreversible)</button>
-        <div id="coverCloudButtons" style="display:none;">
-            <button id="saveCoversCloud">Save covers to Cloud</button>
-            <button id="loadCoversCloud">Load covers from Cloud (overwrite local)</button>
-            <button id="deleteCoversCloud" class="danger">Delete covers from Cloud</button>
-        </div>
-    </div>
-    <hr style="border:1px solid #333; margin:16px 0;">
-    <h3>Cloud Sync (Firebase - Manual only)</h3>
-    <div id="syncStatus" style="margin-bottom:8px; color:#ccc;">Not signed in (local only)</div>
-    <input type="email" id="authEmail" placeholder="Email" style="width:200px;"><br>
-    <input type="password" id="authPassword" placeholder="Password" style="width:200px;"><br>
-    <button id="signInBtn">Sign In</button>
-    <button id="signUpBtn" style="margin-left:8px;">Sign Up</button>
-    <button id="signOutBtn" style="display:none; margin-left:8px;">Sign Out</button>
+    <div class="options-heading">
+    <div><h2>Options</h2></div><input id="settingsSearch" type="search" placeholder="Find a setting…" aria-label="Find a setting"></div>
+    <nav class="settings-nav" aria-label="Settings sections">
+    <button data-settings-target="appearance">Appearance</button>
+    <button data-settings-target="library">Library</button>
+    <button data-settings-target="cloud">Cloud & backups</button>
+    <button data-settings-target="duel">Duel</button>
+    <button data-settings-target="covers">Covers</button>
+    <button data-settings-target="statistics">Statistics</button>
+    <button data-settings-target="shelves">Shelves</button>
+    <button data-settings-target="privacy">Privacy</button>
+    <button data-settings-target="advanced">Advanced</button></nav><p id="settingsNoResults" hidden>No settings match your search.</p>
+    <div class="settings-grid">
+    <article id="settings-cloud" class="settings-section">
+    <h3>Cloud & backups</h3>
+    <div id="syncStatus">Not signed in (local only)</div>
+    <div class="auth-fields">
+    <label>Email<input type="email" id="authEmail" autocomplete="username"></label>
+    <label>Password<input type="password" id="authPassword" autocomplete="current-password"></label></div>
+    <div class="settings-actions">
+    <button id="signInBtn">Sign in</button>
+    <button id="signUpBtn">Create account</button>
+    <button id="signOutBtn" style="display:none;">Sign out</button></div>
     <div id="cloudButtons" style="display:none;">
-        <button id="saveCloudBtn">Save to Cloud (overwrite cloud)</button>
-        <button id="loadCloudBtn">Load from Cloud (overwrite local)</button>
-    </div>
-    <hr style="border:1px solid #333; margin:16px 0;">
-    <hr style="border:1px solid #333; margin:16px 0;">
-    <h3>BookDuel Settings</h3>
-<label>Max books shown in Rankings:
-    <input type="number" id="battleRankingLimitInput" min="1" max="500" value="20" style="width:80px;">
-    <button id="saveBattleLimit">Save</button>
-</label><br><br>
-<button id="resetBattleData" class="danger">Reset rankings &amp; history (keeps blacklist)</button>
-&nbsp;
-<button id="resetBattleBlacklist" class="danger">Reset blacklist</button>
-    <hr style="border:1px solid #333; margin:16px 0;">
-    <h3>Manage Shelves</h3>
+    <div class="settings-actions">
+    <button id="saveCloudBtn" class="primary-action">Save to Cloud</button>
+    <button id="loadCloudBtn">Load from Cloud</button>
+    <select id="cloudSlot" aria-label="Cloud backup"><option value="1">Backup 1</option><option value="2">Backup 2</option><option value="3">Backup 3</option></select><button id="slotSave">Back up</button><button id="slotLoad">Restore</button></div></div><p id="cloudFeedback" role="status" aria-live="polite"></p>
+    <hr><strong>Local backups</strong><select id="backupList" aria-label="Backups"></select>
+    <div class="backup-buttons">
+    <button id="makeBackup">Create</button>
+    <button id="restoreBackup">Restore</button>
+    <button id="exportBackup">Download</button>
+    <button id="dropBackup">Delete</button></div>
+    <div id="backupFeedback" role="status"></div>
+    <hr>
+    <label class="file-setting">Import JSON / Goodreads CSV<input type="file" id="fileInput" accept=".csv,.json"></label>
+    <div class="settings-actions">
+    <button id="exportData">Full JSON backup</button>
+    <button id="exportCSV">Goodreads CSV</button>
+    <button id="recoverCloudLoad">Undo last load</button></div>
+    </article>
+    <article id="settings-appearance" class="settings-section">
+    <h3>Appearance</h3>
+    <label class="setting-row"><span>Theme</span><select id="uiTheme"><option value="dark">Dark</option><option value="light">Light</option><option value="sepia">Sepia</option><option value="system">Follow system</option></select></label>
+    <label class="setting-row"><span>Accent colour</span><input id="uiAccent" type="color" ></label>
+    <label class="setting-row"><span>Text size</span><input id="uiTextSize" type="range" min="14" max="22" step="1"></label><output id="uiTextSizeValue"></output>
+    <label class="setting-row"><span>Font</span><select id="uiFont"><option value="system">System</option><option value="serif">Serif</option><option value="mono">Monospace</option></select></label>
+    <label class="setting-row"><span>List spacing</span><select id="uiDensity"><option value="comfortable">Comfortable</option><option value="compact">Compact</option><option value="spacious">Spacious</option></select></label>
+    <label class="setting-row"><span>List cover height</span><input id="uiCoverHeight" type="range" min="32" max="120" step="8"></label><output id="uiCoverHeightValue"></output>
+    <label class="setting-row"><span>Reduce animation</span><input id="uiReducedMotion" type="checkbox" ></label>
+    <button id="resetAppearance">Restore appearance defaults</button>
+    </article>
+    <article id="settings-library" class="settings-section">
+    <h3>Library & display</h3>
+    <label class="setting-row"><span>Open on</span><select id="uiStartupTab"><option value="remember">Last open section</option><option value="list">list</option><option value="profile">profile</option><option value="search">search</option><option value="stats">stats</option><option value="timeline">timeline</option><option value="challenges">challenges</option><option value="world-map">world-map</option><option value="constellation">constellation</option><option value="quiz">quiz</option><option value="quotes">quotes</option><option value="battle">Duel</option><option value="options">options</option></select></label>
+    <label class="setting-row"><span>Starting list sort</span><select id="uiDefaultSort"><option value="recent">Recently finished</option><option value="title">Title</option><option value="author">Author</option><option value="rating">Star rating</option><option value="pages">Pages</option></select></label>
+    <label class="setting-row"><span>Sort direction</span><select id="uiSortDirection"><option value="desc">Descending</option><option value="asc">Ascending</option></select></label>
+    <label class="setting-row"><span>Show row numbers</span><input id="showNumbers" type="checkbox" ></label>
+    <label class="setting-row"><span>Show year goal progress</span><input id="showYearGoalProgress" type="checkbox" ></label>
+    <label class="setting-row"><span>Show to-read books only on their own shelf</span><input id="hideToReadExceptOwn" type="checkbox" ></label>
+    <label class="setting-row"><span>Title language</span><select id="titleLangPref"><option value="original">Original</option><option value="pl">Polish when available</option><option value="en">English when available</option><option value="ja">Japanese when available</option></select></label>
+    <fieldset class="columns-options"><legend>Visible table columns</legend>
+    <label class="setting-row"><span>rating</span><input id="uiColumn-rating" type="checkbox" ></label>
+    <label class="setting-row"><span>author</span><input id="uiColumn-author" type="checkbox" ></label>
+    <label class="setting-row"><span>cover</span><input id="uiColumn-cover" type="checkbox" ></label>
+    <label class="setting-row"><span>shelves</span><input id="uiColumn-shelves" type="checkbox" ></label>
+    <label class="setting-row"><span>pages</span><input id="uiColumn-pages" type="checkbox" ></label>
+    <label class="setting-row"><span>year</span><input id="uiColumn-year" type="checkbox" ></label>
+    <label class="setting-row"><span>Last read</span><input id="uiColumn-lastRead" type="checkbox" ></label>
+    <label class="setting-row"><span>reads</span><input id="uiColumn-reads" type="checkbox" ></label></fieldset>
+    </article>
+    <article id="settings-duel" class="settings-section">
+    <h3>Duel</h3>
+    <label class="setting-row"><span>Books shown in Rankings</span><input id="battleRankingLimitInput" type="number" min="1" max="500" value="20"></label>
+    <button id="saveBattleLimit">Save ranking limit</button>
+    <label class="setting-row"><span>Cards per hand</span><select id="duelWidth" onchange="setDuelWidth(this.value)"></select></label>
+    <label class="setting-row"><span>Deal order</span><select id="optionsBattleOrder"><option value="random">Random</option><option value="bottom-up">Bottom → Top</option></select></label>
+    <label class="setting-row"><span>Deal by star ratings first</span><input id="uiDuelStars" type="checkbox"></label>
+    <button onclick="downloadOldDuel()">Export previous Duel</button>
+    </article>
+    <article id="settings-covers" class="settings-section">
+    <h3>Covers</h3><p id="coversCount"></p>
+    <label class="setting-row"><span>Show covers in Timeline</span><input id="showCoversTimeline" type="checkbox" ></label>
+    <button id="fetchAllCovers">Find missing covers</button><p id="coverFetchFeedback" role="status"></p>
+    </article>
+    <article id="settings-statistics" class="settings-section">
+    <h3>Statistics & constellation</h3>
+    <label class="setting-row"><span>Minimum books for author average</span><input id="minAuthorBooks" type="number" min="1" max="1000" value="2"></label>
+    <label class="setting-row"><span>Constellation layout</span><select id="optionsConstellationMode"><option value="timeline">Timeline</option><option value="rating-pages">Rating vs Pages</option><option value="random">Random constellation</option></select></label>
+    <label class="setting-row"><span>Series connections</span><input id="optionsSeriesLines" type="checkbox" ></label>
+    <label class="setting-row"><span>Author connections</span><input id="optionsAuthorLines" type="checkbox" ></label>
+    <label class="setting-row"><span>Favourite glow</span><input id="optionsFavouriteGlow" type="checkbox" ></label>
+    </article>
+    <article id="settings-shelves" class="settings-section">
+    <h3>Shelves</h3>
     <div id="shelfManager"></div>
-    <hr style="border:1px solid #333; margin:16px 0;">
-    <hr style="border:1px solid #333; margin:16px 0;">
-    <h3>Share Your List</h3>
-    <p style="color:#aaa; font-size:0.9em; margin-bottom:12px;">
-        Creates a public read-only snapshot of your list at a shareable URL.
-        Only works when signed in. Click Generate again to update the snapshot with your latest data.
-    </p>
-    <button id="generateShareBtn">🔗 Generate / Update Share Link</button>
-    <button id="revokeShareBtn" class="danger" style="display:none; margin-left:8px;">Revoke Link</button>
-    <div id="shareLinkContainer" style="display:none; margin-top:12px;">
-        <p style="color:#aaa; font-size:0.85em; margin:0 0 4px;">Your current share link:</p>
-        <a id="currentShareLink" href="#" target="_blank"
-           style="color:#8bc34a; font-size:0.85em; word-break:break-all;"></a>
-    </div>
+    </article>
+    <article id="settings-privacy" class="settings-section">
+    <h3>Privacy & sharing</h3>
+    <label class="setting-row"><span>Allow profile search</span><input id="profileSearchable" type="checkbox" ></label>
+    <div class="settings-actions">
+    <button id="generateShareBtn">Generate / update share link</button>
+    <button id="revokeShareBtn" class="danger" style="display:none;">Revoke link</button></div>
+    <div id="shareLinkContainer" style="display:none;"><a id="currentShareLink" href="#" target="_blank" rel="noopener"></a></div>
+    </article>
+    <article id="settings-advanced" class="settings-section">
+    <h3>Advanced</h3><details><summary>Show reset and removal actions</summary>
+    <div class="settings-actions">
+    <button id="clearLocalCovers" class="danger">Remove local covers</button>
+    <button id="resetBattleData" class="danger">Reset Duel ranking & history</button>
+    <button id="resetBattleBlacklist" class="danger">Reset Duel blacklist</button>
+    <button id="clearStorage" class="danger">Clear local library & settings</button></div></details>
+    </article></div>
+    <footer class="settings-footer">Version 1.3.0</footer></section>
 
-    <hr style="border:1px solid #333; margin:16px 0;">
-    <hr style="border:1px solid #333; margin:16px 0;">
-   <h3>Profile Privacy</h3>
-<p style="color:#aaa; font-size:0.9em; margin-bottom:12px;">
-    When enabled, your nickname appears in search results and others can
-    browse to your profile. Your share link always works regardless of this setting.
-</p>
-
-<label>
-    <input type="checkbox" id="profileSearchable" checked>
-    Allow others to find my profile via search
-</label>
-<div style="margin-top: 16px; color:#777; font-size: 0.85em;">
-    Version 1.21 – mobile support, auto-complete, CSV export, search, privacy and many (maaaany!) other small bug-fixes
-</div>
-<div style="margin-top: 16px; color:#777; font-size: 0.85em;">
-    This is a hobby project. Pretty please - don’t abuse ^^
-</div>
-</section>
-
-<div id="editModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); justify-content:center; align-items:center; z-index:1000;">
-    <div style="background:#222; padding:20px; border:1px solid #444; max-width:600px; width:100%; max-height:90vh; overflow-y:auto;">
-        <h3>Edit Book</h3>
-        <div class="edit-section">
-            <h4 onclick="this.parentElement.classList.toggle('collapsed')">Basic Info ▼</h4>
-            <div class="edit-section-content">
-                <label>Title: <input type="text" id="editTitle" style="width:100%;"></label><br>
-                <label>Author: <input type="text" id="editAuthor" style="width:100%;" list="authorAutocomplete"><datalist id="authorAutocomplete"></datalist></label><br>
-                <label>Series: <input type="text" id="editSeries" style="width:100%;" list="seriesAutocomplete"><datalist id="seriesAutocomplete"></datalist></label><br>
-                <label>Series #: <input type="number" id="editSeriesNumber" step="0.1" style="width:140px;"></label><br>
-                <label>Pages: <input type="number" id="editPages"></label><br>
-                <label>Year: <input type="number" id="editYear"></label><br>
-                <label>Date Added: <input type="date" id="editDateAdded"></label><br>
-                <label>Rating (0-5): <input type="number" id="editRating" min="0" max="5"></label><br>
-                <label>Favourite book: <input type="checkbox" id="editFavourite"></label><br>
-                <label id="favSeriesLabel">Favourite series: <input type="checkbox" id="editFavouriteSeries"></label><br>
-            </div>
-        </div>
-        <div class="edit-section">
-            <h4 onclick="this.parentElement.classList.toggle('collapsed')">Metadata ▼</h4>
-            <div class="edit-section-content">
-                <label>Language: <input type="text" id="editLanguage" style="width:100%;" list="languageAutocomplete"><datalist id="languageAutocomplete"></datalist></label><br>
-                <label>Country: <input type="text" id="editCountry" style="width:100%;" list="countryAutocomplete"><datalist id="countryAutocomplete"></datalist></label><br>
-                <label>Genre: <input type="text" id="editGenre" style="width:100%;" list="genreAutocomplete"><datalist id="genreAutocomplete"></datalist></label><br>
-                <label>Tags (comma separated): <input type="text" id="editTags" style="width:100%;" list="tagsAutocomplete"><datalist id="tagsAutocomplete"></datalist></label><br>
-                <label>Shelves (comma separated): <input type="text" id="editShelves" style="width:100%;"></label><br>
-                <label>Status:
-                    <select id="editExclusiveShelf">
-                        <option value="read">read</option>
-                        <option value="currently-reading">currently-reading</option>
-                        <option value="to-read">to-read</option>
-                        <option value="dnf">dnf</option>
-                    </select>
-                </label><br>
-            </div>
-        </div>
-        <div class="edit-section">
-            <h4 onclick="this.parentElement.classList.toggle('collapsed')">Reads / Re-reads ▼</h4>
-            <div class="edit-section-content">
-                <div id="readsList"></div>
-                <button id="addReadBtn">+ Add Read</button>
-                <p style="font-size:0.85em; color:#aaa; margin-top:8px;">
-                    Read count is auto-calculated from finished reads.<br>
-                    Current read (if status = currently-reading) will have start date but no finish date.
-                </p>
-            </div>
-        </div>
-        <div class="edit-section">
-            <h4 onclick="this.parentElement.classList.toggle('collapsed')">Cover & Notes ▼</h4>
-            <div class="edit-section-content">
-                <label>Cover URL: <input type="text" id="editCoverUrl" style="width:100%;"></label>
-                <button id="fetchCoverBtn">Auto-fetch from Google Books</button>
-                <div style="margin-top:8px;"><img id="coverPreview" style="max-height:250px; max-width:100%; border:1px solid #444;" alt="Cover preview"></div>
-                <textarea id="editNotes" placeholder="Notes" style="width:100%; height:100px; resize:vertical; margin-top:12px;"></textarea>
-            </div>
-        </div>
-<div class="edit-section">
-    <h4 onclick="this.parentElement.classList.toggle('collapsed')">Additional Info ▼</h4>
-    <div class="edit-section-content">
-        <label>ISBN: <input type="text" id="editIsbn" style="width:100%;"></label><br>
-        <label>Format: <input type="text" id="editFormat" style="width:100%;" placeholder="e.g. Hardcover, Paperback, Ebook, Audiobook" list="formatAutocomplete"><datalist id="formatAutocomplete"></datalist></label><br>
-        <label>Publisher: <input type="text" id="editPublisher" style="width:100%;" list="publisherAutocomplete"><datalist id="publisherAutocomplete"></datalist></label><br>
-        <label>Additional Authors: <input type="text" id="editAdditionalAuthors" style="width:100%;" placeholder="Comma separated (translators, illustrators…)"></label><br>
-        <hr style="border-color:#333; margin:12px 0;">
-        <p style="color:#aaa; font-size:0.85em; margin:0 0 8px;">
-            Alternative titles — the row for this book's own language is hidden automatically.
-        </p>
-        <div id="altTitlePl"><label>🇵🇱 Polish title: <input type="text" id="editAltTitlePl" style="width:calc(100% - 140px);"></label><br></div>
-        <div id="altTitleEn"><label>🇬🇧 English title: <input type="text" id="editAltTitleEn" style="width:calc(100% - 140px);"></label><br></div>
-        <div id="altTitleJa"><label>🇯🇵 Japanese title: <input type="text" id="editAltTitleJa" style="width:calc(100% - 145px);"></label><br></div>
+<div id="editModal" role="dialog" aria-modal="true" aria-labelledby="editorHeading" style="display:none">
+  <div class="book-editor">
+    <header><h2 id="editorHeading">Edit book</h2><button id="closeEdit" aria-label="Close">×</button></header>
+    <div class="editor-scroll">
+      <div class="editor-grid">
+        <label class="wide">Title<input id="editTitle" required></label>
+        <label>Author<input id="editAuthor" list="authorAutocomplete"></label>
+        <label>Status<select id="editExclusiveShelf"><option value="to-read">To read</option><option value="currently-reading">Reading</option><option value="read">Read</option><option value="dnf">DNF</option><option value="owned-only">Owned only</option></select></label>
+        <label>Pages<input type="number" min="0" id="editPages"></label>
+        <label>Rating<input type="number" id="editRating" min="0" max="5" placeholder="0–5"></label>
+        <div class="wide editor-flags"><label><input id="editOwned" type="checkbox"> Owned</label><label><input id="editFavourite" type="checkbox"> Favourite</label><label id="favSeriesLabel"><input id="editFavouriteSeries" type="checkbox"> Favourite series</label></div>
+      </div>
+      <details id="historyPanel" open><summary>Reading history</summary>
+        <div id="readsList"></div><button id="addReadBtn">+ Read</button>
+      </details>
+      <details><summary>Series &amp; shelves</summary><div class="editor-grid">
+        <label>Series<input id="editSeries" list="seriesAutocomplete"></label>
+        <label>Volume<input type="number" id="editSeriesNumber" step="any"></label>
+        <label>Genre<input id="editGenre" list="genreAutocomplete"></label>
+        <label>Tags<input id="editTags" list="tagsAutocomplete" placeholder="Comma separated"></label>
+        <label class="wide">Shelves<input id="editShelves" placeholder="Comma separated"></label>
+      </div></details>
+      <details><summary>Edition &amp; titles</summary><div class="editor-grid">
+        <label>Language<input id="editLanguage" list="languageAutocomplete"></label>
+        <label>Country<input id="editCountry" list="countryAutocomplete"></label>
+        <label>Year<input type="number" id="editYear"></label>
+        <label>Added<input type="date" id="editDateAdded"></label>
+        <label>ISBN<input id="editIsbn"></label>
+        <label>Format<input id="editFormat" list="formatAutocomplete"></label>
+        <label>Publisher<input id="editPublisher" list="publisherAutocomplete"></label>
+        <label>Other authors<input id="editAdditionalAuthors" placeholder="Comma separated"></label>
+        <label id="altTitlePl">Polish title<input id="editAltTitlePl"></label>
+        <label id="altTitleEn">English title<input id="editAltTitleEn"></label>
+        <label id="altTitleJa">Japanese title<input id="editAltTitleJa"></label>
+      </div></details>
+      <details><summary>Notes &amp; cover</summary>
+        <textarea id="editNotes" rows="5" placeholder="Notes" aria-label="Notes"></textarea>
+        <label>Cover URL<input id="editCoverUrl"></label><button id="fetchCoverBtn">Find cover</button>
+        <img id="coverPreview" alt="Cover">
+      </details>
+      <details><summary>Quotes</summary><div id="quotesList"></div><button id="addQuoteBtn">+ Quote</button></details>
+      <details><summary>Reactions</summary><div id="currentEmojis"></div><label>Page<input type="number" id="emojiPageInput" min="1"></label><div id="emojiPicker"></div></details>
+      <datalist id="authorAutocomplete"></datalist><datalist id="seriesAutocomplete"></datalist><datalist id="tagsAutocomplete"></datalist><datalist id="genreAutocomplete"></datalist><datalist id="languageAutocomplete"></datalist><datalist id="countryAutocomplete"></datalist><datalist id="publisherAutocomplete"></datalist><datalist id="formatAutocomplete"></datalist>
     </div>
-</div>
-        <div class="edit-section">
-    <h4 onclick="this.parentElement.classList.toggle('collapsed')">Feelings ▼</h4>
-    <div class="edit-section-content">
-        <p>Quick emojis for this book:</p>
-        <div id="emojiPicker" style="font-size:1.8em; cursor:pointer;">
-            🙂 😐 😞 😭 😂 😢 😡 🤔 🔥 ❄️ 🧠 🖤 ✨ ❤️ 🎯 🌫️ ☕️
-        </div>
-        <p>Current: <span id="currentEmojis" style="font-size:1.6em;"></span></p>
-     <label style="display:block; margin-top:8px;">
-    📍 Page for next emoji: <input type="number" id="emojiPageInput" min="1" placeholder="e.g. 150" style="width:120px;">
-    <small style="display:block; margin-top:4px; color:#666;">Click emoji to remove • Or enter page before clicking to add with page</small>
-     </label>
-    </div>
-</div>
- <div class="edit-section">
-    <h4 onclick="this.parentElement.classList.toggle('collapsed')">Quotes & Highlights ▼</h4>
-     <div class="edit-section-content">
-        <div id="quotesList"></div>
-        <button id="addQuoteBtn">+ Add Quote</button>
-        <p style="font-size:0.85em; color:#aaa; margin-top:8px;">
-            Add memorable passages, thoughts, or highlights. Optional page/date/favorite.
-        </p>
-    </div>
- </div>
-        <div class="modal-footer">
-            <button id="removeBook" class="danger">Remove</button>
-            <div class="modal-actions-right">
-                <button id="saveEdit">Save</button>
-                <button id="closeEdit">Close</button>
-            </div>
-        </div>
-    </div>
-</div>
+    <footer><button id="removeBook" class="danger">Delete</button><span id="editorError" role="alert"></span><button id="cancelEdit">Cancel</button><button id="saveEdit" class="primary-action">Save</button></footer>
+  </div>
 </div>
 
+</div>
 <div id="yearReviewModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); justify-content:center; align-items:flex-start; overflow-y:auto; z-index:1000; padding:20px 0;">
     <div id="yearReviewPanel" style="background:#fff; color:#000; max-width:900px; width:95%; margin:auto; border-radius:16px; box-shadow:0 20px 60px rgba(0,0,0,0.3); overflow:hidden;">
         
@@ -930,31 +900,40 @@
 </div>
  
 <!-- JavaScript files – order matters a bit -->
-<script src="js/config.js"></script>
-<script src="js/state.js"></script>
-<script src="js/utils.js"></script>
-<script src="js/firebase.js"></script>
-<script src="js/import.js"></script>
-<script src="js/alt-titles.js"></script>
-<script src="js/books.js"></script>
-<script src="js/render-list.js"></script>
-<script src="js/render-profile.js"></script>
-<script src="js/render-stats.js"></script> 
-<script src="js/render-quotes.js"></script>
-<script src="js/render-quiz.js"></script>
-<script src="js/render-timeline.js"></script>
-<script src="js/render-map.js"></script>
-<script src="js/battle.js"></script>
-<script src="js/challenges.js"></script>
-<script src="js/covers.js"></script>
-<script src="js/year-review.js"></script>
-<script src="js/ui-core.js"></script>
-<script src="js/share.js"></script>
-<script src="js/profile-search.js"></script>
-<script src="js/ui-events.js"></script>
-<script src="js/ui-year-review.js"></script>
-<script src="js/constellation.js"></script>
-<script src="js/mobile-nav.js" defer></script> <!-- to be finished -->
+<script src="js/app-runtime.js?v=1.3.0"></script>
+<script src="js/config.js?v=1.3.0"></script>
+<script src="js/library.js?v=1.3.0"></script>
+<script src="js/state.js?v=1.3.0"></script>
+<script src="js/utils.js?v=1.3.0"></script>
+<script src="js/firebase.js?v=1.3.0"></script>
+<script src="js/import.js?v=1.3.0"></script>
+<script src="js/alt-titles.js?v=1.3.0"></script>
+<script src="js/books.js?v=1.3.0"></script>
+<script src="js/render-list.js?v=1.3.0"></script>
+<script src="js/render-profile.js?v=1.3.0"></script>
+<script src="js/render-stats.js?v=1.3.0"></script> 
+<script src="js/render-quotes.js?v=1.3.0"></script>
+<script src="js/render-quiz.js?v=1.3.0"></script>
+<script src="js/render-timeline.js?v=1.3.0"></script>
+<script src="js/render-map.js?v=1.3.0"></script>
+<script src="js/duel-rating.js?v=1.3.0"></script>
+<script src="js/ranking.js?v=1.3.0"></script>
+<script src="js/battle.js?v=1.3.0"></script>
+<script src="js/hand.js?v=1.3.0"></script>
+<script src="js/challenges.js?v=1.3.0"></script>
+<script src="js/covers.js?v=1.3.0"></script>
+<script src="js/year-review.js?v=1.3.0"></script>
+<script src="js/ui-core.js?v=1.3.0"></script>
+<script src="js/share.js?v=1.3.0"></script>
+<script src="js/profile-search.js?v=1.3.0"></script>
+<script src="js/cloud-sync.js?v=1.3.0"></script>
+<script src="js/backups.js?v=1.3.0"></script>
+<script src="js/ui-events.js?v=1.3.0"></script>
+<script src="js/ui-year-review.js?v=1.3.0"></script>
+<script src="js/constellation.js?v=1.3.0"></script>
+<script src="js/preferences.js?v=1.3.0"></script>
+<script src="js/mobile-enhancements.js?v=1.3.0" defer></script>
+<script src="js/mobile-nav.js?v=1.3.0" defer></script>
  
 </body>
 </html>

@@ -1,6 +1,6 @@
 function renderProfileStats() {
     const container = document.getElementById("profileStats");
-    const readBooks = books.filter(b => b.exclusiveShelf === "read");
+    const readBooks = readingBooks().filter(b => b.exclusiveShelf === "read");
     const ratedBooks = readBooks.filter(b => b.rating > 0);
     const pagesRead = readBooks.reduce((s, b) => s + (b.pages || 0) * getReadCount(b), 0);
     const avgRating = ratedBooks.length ? (ratedBooks.reduce((s, b) => s + b.rating, 0) / ratedBooks.length).toFixed(1) : "-";
@@ -17,21 +17,21 @@ function renderRecentBooks() {
     const container = document.getElementById("recentBooksContainer");
     container.innerHTML = "";
     const sortDesc = (a, b) => getSortTimestamp(b) - getSortTimestamp(a);
-    let currently = books.filter(b => b.exclusiveShelf === "currently-reading");
+    let currently = readingBooks().filter(b => b.exclusiveShelf === "currently-reading");
     if (currently.length) {
         const section = document.createElement("div");
         section.innerHTML = "<h4>Currently Reading</h4><div class=\"card-container\"></div>";
         container.appendChild(section);
         currently.sort(sortDesc).forEach(b => section.querySelector(".card-container").appendChild(createBookCard(b)));
     }
-    let finished = books.filter(b => b.exclusiveShelf === "read" && getLatestFinished(b) > 0);
+    let finished = readingBooks().filter(b => b.exclusiveShelf === "read" && getLatestFinished(b) > 0);
     if (finished.length) {
         const section = document.createElement("div");
         section.innerHTML = "<h4>Recently Finished</h4><div class=\"card-container\"></div>";
         container.appendChild(section);
         finished.sort(sortDesc).slice(0, 8).forEach(b => section.querySelector(".card-container").appendChild(createBookCard(b)));
     }
-    let toread = books.filter(b => b.exclusiveShelf === "to-read");
+    let toread = readingBooks().filter(b => b.exclusiveShelf === "to-read");
     if (toread.length) {
         const section = document.createElement("div");
         section.innerHTML = "<h4>Recently Added to To-Read</h4><div class=\"card-container\"></div>";
@@ -67,7 +67,8 @@ function renderFavourites() {
     });
 }
     if (profile.favourites.length) {
-        const favBooks = profile.favourites.map(id => books.find(b => b.importOrder === id)).filter(Boolean);
+        const visible=new Map(readingBooks().map(b=>[b.importOrder,b]));
+        const favBooks = profile.favourites.map(id => visible.get(id)).filter(Boolean);
         if (favBooks.length) {
             hasContent = true;
             const section = document.createElement("div");
@@ -86,7 +87,7 @@ function renderFavourites() {
 }
 function renderWaitingWidget() {
     const widget = document.getElementById("waitingWidget");
-    const toRead = books.filter(b => b.exclusiveShelf === "to-read");
+    const toRead = readingBooks().filter(b => b.exclusiveShelf === "to-read");
     if (toRead.length === 0) {
         widget.innerHTML = "<p>All caught up! No to-read books waiting.</p>";
         return;
@@ -94,11 +95,11 @@ function renderWaitingWidget() {
     const randomBook = toRead[Math.floor(Math.random() * toRead.length)];
     const daysSince = randomBook.dateAdded ? Math.floor((Date.now() - randomBook.dateAdded) / (1000*60*60*24)) : "?";
     const coverHtml = randomBook.coverUrl
-        ? `<img src="${randomBook.coverUrl}" style="max-height:200px; border:1px solid #444; border-radius:6px;">`
+        ? `<img src="${escapeHTML(randomBook.coverUrl)}" style="max-height:200px; border:1px solid #444; border-radius:6px;">`
         : `<div class="no-cover" style="width:160px; height:200px; margin:auto;">No cover</div>`;
     widget.innerHTML = `
         ${coverHtml}
-        <p style="margin:12px 0;"><strong>${randomBook.title}</strong> by ${randomBook.author || "Unknown"}</p>
+        <p style="margin:12px 0;"><strong>${escapeHTML(randomBook.title)}</strong> by ${escapeHTML(randomBook.author || "Unknown")}</p>
         <p>Added ${daysSince} day${daysSince === 1 ? '' : 's'} ago... still waiting for you!</p>
     `;
 }
@@ -111,7 +112,7 @@ function renderOnThisDay() {
     const todayDay = today.getDate();
     const currentYear = today.getFullYear();
     const anniversaries = [];
-    books.forEach(book => {
+    readingBooks().forEach(book => {
         book.reads.forEach(read => {
             if (read.finished) {
                 const d = new Date(read.finished);
@@ -145,7 +146,7 @@ function renderRediscoverWidget() {
     const cutoffYear = currentYear - 2;
 
     // Find qualifying books: finished, latest finish <= cutoffYear
-    const qualifying = books.filter(b => {
+    const qualifying = readingBooks().filter(b => {
         if (b.exclusiveShelf !== "read") return false;
         const latest = getLatestFinished(b);
         if (!latest) return false;
@@ -194,12 +195,12 @@ function renderRediscoverWidget() {
     }
 
     const coverHtml = book.coverUrl
-        ? `<img src="${book.coverUrl}">`
+        ? `<img src="${escapeHTML(book.coverUrl)}">`
         : `<div class="no-cover">No cover</div>`;
 
     widget.innerHTML = `
         ${coverHtml}
-        <p style="margin:12px 0;"><strong>${book.title}</strong> by ${book.author || "Unknown"}</p>
+        <p style="margin:12px 0;"><strong>${escapeHTML(book.title)}</strong> by ${escapeHTML(book.author || "Unknown")}</p>
         <div class="rediscover-details">
             Finished ${yearsAgo} year${yearsAgo > 1 ? "s" : ""} ago<br>
             ${durationText}
@@ -214,7 +215,7 @@ function renderQuoteOfTheDay() {
     if (!container) return;
 
     const favoriteQuotes = [];
-    books.forEach(b => {
+    readingBooks().forEach(b => {
         if (b.quotes) {
             b.quotes.filter(q => q.favorite && q.text.trim()).forEach(q => {
                 favoriteQuotes.push({ ...q, bookTitle: b.title, bookAuthor: b.author });
@@ -230,10 +231,10 @@ function renderQuoteOfTheDay() {
     const random = favoriteQuotes[Math.floor(Math.random() * favoriteQuotes.length)];
     container.innerHTML = `
         <blockquote style="font-style:italic; margin:12px 0; padding:12px; background:#1a1a1a; border-left:4px solid #666;">
-            "${random.text}"
+            "${escapeHTML(random.text)}"
         </blockquote>
         <p style="text-align:right; color:#aaa;">
-            — ${random.bookTitle} by ${random.bookAuthor || "Unknown"}
+            — ${escapeHTML(random.bookTitle)} by ${escapeHTML(random.bookAuthor || "Unknown")}
             ${random.page ? ` (p.${random.page})` : ''}
         </p>
     `;

@@ -5,7 +5,7 @@ function createBookCard(book) {
     const emojis = book.emojis || [];
     const emojisDisplay = emojis.map(e => e.emoji).join(" ");
     const tooltip = emojis.map(e => `${e.emoji}${e.page ? ` (p.${e.page})` : ""}`).join(", ");
-    const emojisHtml = emojis.length ? `<div style="margin-top:4px; font-size:1.4em;" title="${tooltip}">${emojisDisplay}</div>` : "";
+    const emojisHtml = emojis.length ? `<div style="margin-top:4px; font-size:1.4em;" title="${escapeHTML(tooltip)}">${escapeHTML(emojisDisplay)}</div>` : "";
     const readCount = getReadCount(book);
     const extraLayers = Math.min(Math.max(readCount - 1, 0), 5);
     if (extraLayers > 0) div.classList.add("stacked");
@@ -15,12 +15,12 @@ function createBookCard(book) {
         div.appendChild(layer);
     }
     const coverHtml = book.coverUrl
-        ? `<img src="${book.coverUrl}" alt="Cover" onerror="this.style.display='none'">`
+        ? `<img src="${escapeHTML(book.coverUrl)}" alt="Cover" onerror="this.style.display='none'">`
         : `<div class="no-cover">No cover</div>`;
     div.innerHTML += `
         ${coverHtml}
-        <strong class="profile-book-title">${book.title || "No title"}</strong>
-        <span class="profile-book-author">${book.author || ""}</span>
+        <strong class="profile-book-title">${escapeHTML(book.title || "No title")}</strong>
+        <span class="profile-book-author">${escapeHTML(book.author || "")}</span>
         ${emojisHtml}
     `;
     div.title = `${book.title} — ${book.author}`;
@@ -35,7 +35,7 @@ function createSeriesCard(series) {
     const { completed, total, percent } = progress;
     const isComplete = completed === total;
 
-    let seriesBooks = books.filter(b => b.series === series);
+    let seriesBooks = readingBooks().filter(b => b.series === series);
     seriesBooks = seriesBooks.sort((a, b) => (a.seriesNumber ?? Infinity) - (b.seriesNumber ?? Infinity));
 
     const firstCoverBook = seriesBooks.find(b => b.coverUrl);
@@ -44,7 +44,7 @@ function createSeriesCard(series) {
 
     let coverHtml = `<div class="no-cover">Series</div>`;
     if (firstCoverBook) {
-        coverHtml = `<img src="${firstCoverBook.coverUrl}" alt="Cover" onerror="this.style.display='none'">`;
+        coverHtml = `<img src="${escapeHTML(firstCoverBook.coverUrl)}" alt="Cover" onerror="this.style.display='none'">`;
     }
 
     const div = document.createElement("div");
@@ -60,8 +60,8 @@ function createSeriesCard(series) {
 
     div.innerHTML = `
         ${coverHtml}
-        <strong class="profile-book-title">${series}</strong>
-        <span class="profile-book-author">${author}</span>
+        <strong class="profile-book-title">${escapeHTML(series)}</strong>
+        <span class="profile-book-author">${escapeHTML(author)}</span>
         <small>${count} book${count > 1 ? 's' : ''}</small>
         ${progressText}
         ${progressBar}
@@ -89,11 +89,11 @@ function createSeriesCard(series) {
                 ? `<span class="series-book-number">#${book.seriesNumber}</span>`
                 : "";
 
-            const titleHtml = `<strong class="series-book-title">${book.title}${seriesNumHtml ? ` (${book.series}, ${seriesNumHtml.replace(/<[^>]+>/g, '')})` : ''}</strong>`;
+            const titleHtml = `<strong class="series-book-title">${escapeHTML(book.title)}${seriesNumHtml ? ` (${escapeHTML(book.series)}, ${seriesNumHtml.replace(/<[^>]+>/g, '')})` : ''}</strong>`;
 
             const li = document.createElement("li");
             li.innerHTML = `
-                ${book.coverUrl ? `<img src="${book.coverUrl}" class="series-book-thumb" alt="">` : '<div class="series-book-thumb-placeholder"></div>'}
+                ${book.coverUrl ? `<img src="${escapeHTML(book.coverUrl)}" class="series-book-thumb" alt="">` : '<div class="series-book-thumb-placeholder"></div>'}
                 <span class="series-book-status">${status}</span>
                 ${ratingHtml}
                 ${seriesNumHtml}
@@ -131,6 +131,16 @@ function createSeriesCard(series) {
 }
 
 function makeFavouritesDraggable(container) {
+    if (window.__sharedView || container.dataset.dragReady) return;
+    const saveVisibleOrder=()=>{
+        const visible=Array.from(container.querySelectorAll('.book-card'),card=>Number(card.dataset.bookId));
+        const active=new Set(visible);
+        let i=0;
+        const next={...profile,favourites:profile.favourites.map(id=>active.has(id)?visible[i++]:id)};
+        localStorage.setItem(PROFILE_KEY,JSON.stringify(next));
+        profile=next;
+    };
+    container.dataset.dragReady = "true";
     container.addEventListener("dragstart", e => {
         const card = e.target.closest(".book-card");
         if (card) {
@@ -155,8 +165,7 @@ function makeFavouritesDraggable(container) {
     container.addEventListener("dragend", () => {
         if (draggedElement) {
             draggedElement.classList.remove("dragging");
-            profile.favourites = Array.from(container.querySelectorAll(".book-card")).map(c => Number(c.dataset.bookId));
-            localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+            saveVisibleOrder();
             draggedElement = null;
         }
     });
@@ -182,8 +191,7 @@ function makeFavouritesDraggable(container) {
     container.addEventListener("touchend", () => {
         if (draggedElement) {
             draggedElement.classList.remove("dragging");
-            profile.favourites = Array.from(container.querySelectorAll(".book-card")).map(c => Number(c.dataset.bookId));
-            localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+            saveVisibleOrder();
             draggedElement = null;
         }
     });
@@ -213,7 +221,7 @@ function getUniqueTags() {
 function populateDatalist(datalistId, values) {
     const dl = document.getElementById(datalistId);
     if (!dl) return;
-    dl.innerHTML = values.map(v => `<option value="${v.replace(/"/g, '&quot;')}">`).join("");
+    dl.innerHTML = values.map(v => `<option value="${escapeHTML(v)}">`).join("");
 }
 
 // Refreshes all autocomplete datalists — called when opening the edit modal
@@ -253,18 +261,37 @@ function initTagsAutocomplete() {
             // Value = everything before the last comma + the suggestion
             const before = parts.slice(0, -1).join(", ");
             const full   = before ? before + ", " + t : t;
-            return `<option value="${full.replace(/"/g, '&quot;')}">`;
+            return `<option value="${escapeHTML(full)}">`;
         }).join("");
     });
 }
 
 // ── openEditModal ──────────────────────────────────────────────────────────────
 let _modalEscHandler = null;
-
+let originalFields, initialDraft, editingSource, editingProfile;
+function editorState() {
+    return JSON.stringify([editingBook, ...Array.from(document.querySelectorAll('#editModal input,#editModal select,#editModal textarea'),
+        field=>field.type==='checkbox'?field.checked:field.value)]);
+}
+function requestCloseEditor() {
+    if (!editingBook || initialDraft===editorState() || confirm('Discard changes?')) closeEditModal();
+}
 function openEditModal(book = null) {
-    if (window.__sharedView) return;
-    editingBook = book || { reads: [], tags: [], exclusiveShelf: "to-read", dateAdded: Date.now(), emojis: [] };
-
+    if (window.__sharedView || libraryInvalid) return;
+    if (book) {book=books.find(b=>b.importOrder===book.importOrder);if(!book)return;}
+    editingSource = book ? JSON.stringify(book) : null;
+    editingProfile = localStorage.getItem(PROFILE_KEY);
+    const owned = document.getElementById('listScope').value==='owned';
+    editingBook = book ? normalizeBooks([book])[0] : {reads:[],quotes:[],tags:[],emojis:[],exclusiveShelf:owned?'owned-only':'to-read',owned,dateAdded:Date.now()};
+    if (book) book = editingBook;
+    document.getElementById('editorHeading').textContent = book ? 'Edit book' : 'Add book';
+    document.getElementById('removeBook').hidden = !book;
+    document.getElementById('editorError').textContent = '';
+    document.getElementById('emojiPageInput').value = '';
+    document.querySelectorAll('#editModal details').forEach(section=>section.open=section.id==='historyPanel');
+    const ownedField=document.getElementById('editOwned');
+    ownedField.checked = editingBook.owned===true;
+    ownedField.disabled = editingBook.exclusiveShelf==='owned-only';
     // Refresh autocomplete lists before opening
     refreshAutocompleteLists();
 
@@ -304,7 +331,7 @@ function openEditModal(book = null) {
     langInput.oninput = _updateAltVisibility;
 
     document.getElementById("editDateAdded").value = book?.dateAdded
-        ? new Date(book.dateAdded).toISOString().split('T')[0]
+        ? localDateInput(book.dateAdded)
         : "";
 
     const preview = document.getElementById("coverPreview");
@@ -317,13 +344,13 @@ function openEditModal(book = null) {
 
     document.getElementById("editFavourite").checked = !!book && profile.favourites.includes(book.importOrder);
 
-    const series = book?.series || "";
-    if (series) {
-        document.getElementById("favSeriesLabel").style.display = "block";
-        document.getElementById("editFavouriteSeries").checked = profile.favouriteSeries.includes(series);
-    } else {
-        document.getElementById("favSeriesLabel").style.display = "none";
-    }
+    const updateSeries = () => {
+        const name = document.getElementById('editSeries').value.trim();
+        document.getElementById('favSeriesLabel').style.display = name ? 'flex' : 'none';
+        document.getElementById('editFavouriteSeries').checked = profile.favouriteSeries.includes(name);
+    };
+    document.getElementById('editSeries').oninput = updateSeries;
+    updateSeries();
 
     // ── Reads list ─────────────────────────────────────────────────────────────
     const readsList = document.getElementById("readsList");
@@ -335,33 +362,43 @@ function openEditModal(book = null) {
             const div = document.createElement("div");
             div.className = "read-entry";
             div.innerHTML = `
-                <input type="date" class="readStart"  value="${read.started  ? new Date(read.started ).toISOString().substring(0, 10) : ''}">
-                <input type="date" class="readFinish" value="${read.finished ? new Date(read.finished).toISOString().substring(0, 10) : ''}">
-                <button type="button" class="removeRead">Remove</button>
-            `;
-            div.querySelector(".removeRead").onclick   = () => { editingBook.reads.splice(idx, 1); rebuildReadsList(); };
-            div.querySelector(".readStart").onchange   = e  => { read.started  = e.target.value ? new Date(e.target.value).getTime() : null; };
-            div.querySelector(".readFinish").onchange  = e  => { read.finished = e.target.value ? new Date(e.target.value).getTime() : null; };
+                <label>Started<input type="date" class="readStart" value="${localDateInput(read.started)}"></label>
+                <label>Finished<input type="date" class="readFinish" value="${localDateInput(read.finished)}"></label>
+                <label class="progress-entry">Page<input type="number" class="readCurrentPage" min="0" value="${read.currentPage || 0}"></label>
+                <button type="button" class="removeRead">Remove</button>`;
+            div.querySelector('.removeRead').onclick = () => { editingBook.reads.splice(idx,1); rebuildReadsList(); };
+            const page = div.querySelector('.progress-entry');
+            page.style.display = read.finished == null ? '' : 'none';
+            div.querySelector('.readStart').oninput = e => { read.started = normalizeDate(e.target.value); };
+            div.querySelector('.readFinish').oninput = e => {
+                read.finished = normalizeDate(e.target.value);
+                page.style.display = read.finished == null ? '' : 'none';
+            };
+            div.querySelector('.readCurrentPage').oninput = e => { read.currentPage = Number(e.target.value)||0; };
             readsList.appendChild(div);
         });
     }
-
     rebuildReadsList();
-
-    document.getElementById("addReadBtn").onclick = () => {
-        editingBook.reads.push({ started: Date.now(), finished: null });
+    const status = document.getElementById('editExclusiveShelf');
+    document.getElementById('addReadBtn').onclick = () => {
+        editingBook.reads.push({ started:null,finished:null,currentPage:0 });
         rebuildReadsList();
+        readsList.lastElementChild.querySelector('.readStart').focus();
     };
-
-    document.getElementById("editExclusiveShelf").onchange = () => {
-        const status = document.getElementById("editExclusiveShelf").value;
-        editingBook.exclusiveShelf = status;
-        if (status === "currently-reading") {
-            if (editingBook.reads.length === 0 || editingBook.reads[editingBook.reads.length - 1].finished !== null) {
-                editingBook.reads.push({ started: Date.now(), finished: null });
+    let autoStart = null;
+    status.onchange = () => {
+        editingBook.exclusiveShelf = status.value;
+        ownedField.disabled = status.value === 'owned-only';
+        if (ownedField.disabled) ownedField.checked = true;
+        if (status.value === 'currently-reading') {
+            document.getElementById('historyPanel').open=true;
+            if (!editingBook.reads.some(read => read.finished == null)) {
+                autoStart = {started:normalizeDate(localDateInput(Date.now())),finished:null,currentPage:0};
+                editingBook.reads.push(autoStart);
             }
-        } else if (status !== "read") {
-            editingBook.reads = editingBook.reads.filter(r => r.finished !== null);
+        } else if (autoStart && !autoStart.finished && !autoStart.currentPage && autoStart.started===normalizeDate(localDateInput(Date.now()))) {
+            editingBook.reads = editingBook.reads.filter(r=>r!==autoStart);
+            autoStart = null;
         }
         rebuildReadsList();
     };
@@ -381,16 +418,16 @@ function openEditModal(book = null) {
             const div = document.createElement("div");
             div.className = "quote-entry";
             div.innerHTML = `
-                <textarea class="quoteText" placeholder="Quote text">${quote.text || ""}</textarea>
+                <textarea class="quoteText" placeholder="Quote text">${escapeHTML(quote.text || "")}</textarea>
                 <input type="number" class="quotePage" placeholder="Page" value="${quote.page ?? ''}">
-                <input type="date" class="quoteDate" value="${quote.date ? new Date(quote.date).toISOString().split('T')[0] : ''}">
-                <label>Favorite: <input type="checkbox" class="quoteFavorite" ${quote.favorite ? 'checked' : ''}></label>
+                <input type="date" class="quoteDate" value="${quote.date ? localDateInput(quote.date) : ''}">
+                <label class="check"><input type="checkbox" class="quoteFavorite" ${quote.favorite ? 'checked' : ''}> Favourite</label>
                 <button type="button" class="removeQuote">Remove</button>
             `;
             div.querySelector(".removeQuote").onclick     = () => { editingBook.quotes.splice(idx, 1); rebuildQuotesList(); };
-            div.querySelector(".quoteText").onchange      = e => { quote.text     = e.target.value.trim(); };
-            div.querySelector(".quotePage").onchange      = e => { quote.page     = e.target.value ? Number(e.target.value) : null; };
-            div.querySelector(".quoteDate").onchange      = e => { quote.date     = e.target.value ? new Date(e.target.value).getTime() : null; };
+            div.querySelector(".quoteText").oninput       = e => { quote.text     = e.target.value.trim(); };
+            div.querySelector(".quotePage").oninput       = e => { quote.page     = e.target.value ? Number(e.target.value) : null; };
+            div.querySelector(".quoteDate").oninput       = e => { quote.date     = e.target.value ? normalizeDate(e.target.value) : null; };
             div.querySelector(".quoteFavorite").onchange  = e => { quote.favorite = e.target.checked; };
             quotesList.appendChild(div);
         });
@@ -403,23 +440,6 @@ function openEditModal(book = null) {
         rebuildQuotesList();
     };
 
-    // ── Collapsed sections ─────────────────────────────────────────────────────
-    const _colKey = "reading_edit_collapsed_sections";
-    const saved   = JSON.parse(localStorage.getItem(_colKey) || "[]");
-    document.querySelectorAll(".edit-section").forEach((sec, i) => {
-        sec.classList.toggle("collapsed", saved.includes(i));
-    });
-
-    const saveCollapsed = () => {
-        const now = [];
-        document.querySelectorAll(".edit-section").forEach((sec, i) => {
-            if (sec.classList.contains("collapsed")) now.push(i);
-        });
-        localStorage.setItem(_colKey, JSON.stringify(now));
-    };
-
-    document.getElementById("saveEdit").addEventListener("click", saveCollapsed, { once: true });
-
     // ── Keyboard shortcuts for the modal ──────────────────────────────────────
     // Ctrl+S / Cmd+S → save; Escape → close
     if (_modalEscHandler) {
@@ -431,8 +451,7 @@ function openEditModal(book = null) {
         if (!modal || modal.style.display === "none") return;
 
         if (e.key === "Escape") {
-            saveCollapsed();
-            closeEditModal();
+            requestCloseEditor();
             return;
         }
         if ((e.ctrlKey || e.metaKey) && e.key === "s") {
@@ -443,6 +462,11 @@ function openEditModal(book = null) {
     document.addEventListener("keydown", _modalEscHandler);
 
     document.getElementById("editModal").style.display = "flex";
+    document.querySelector('.editor-scroll').scrollTop=0;
+    originalFields=Object.fromEntries(Array.from(document.querySelectorAll('#editModal [id^="edit"]'),el=>[el.id,el.type==='checkbox'?el.checked:el.value]));
+    initialDraft=editorState();
+    if (!book) document.getElementById('editTitle').focus();
+
 }
 
 function closeEditModal() {
@@ -471,7 +495,7 @@ function closeEditModal() {
         }
         currentEmojisSpan.innerHTML = editingBook.emojis.map((e, i) =>
             `<span style="margin:0 6px; cursor:pointer; border-radius:4px; padding:2px 6px; background:transparent; display:inline-block; user-select:none;" data-index="${i}" title="Click to remove">
-                ${e.emoji} ${e.page ? `<small>(p.${e.page})</small>` : ''}
+                ${escapeHTML(e.emoji)} ${e.page ? `<small>(p.${e.page})</small>` : ''}
             </span>`
         ).join("");
     }
@@ -508,11 +532,19 @@ function closeEditModal() {
 
 // ── saveEdit ───────────────────────────────────────────────────────────────────
 document.getElementById("saveEdit").addEventListener("click", () => {
+    if (!editingBook) return;
+    const invalid = [...document.querySelectorAll('#editModal input')].find(field=>!field.validity.valid);
+    if(invalid) {
+        const section = invalid.closest('details');
+        if(section) section.open = true;
+        invalid.reportValidity(); return;
+    }
     const now   = Date.now();
     const daStr = document.getElementById("editDateAdded").value;
-    const dateAdded = daStr ? new Date(daStr).getTime() : (editingBook.dateAdded || now);
+    const dateAdded = !daStr || daStr === localDateInput(editingBook.dateAdded) ? editingBook.dateAdded ?? now : normalizeDate(daStr);
 
-    renderChallengesList();
+    if (!document.getElementById("editTitle").value.trim()) return alert("Please enter a book title.");
+    if (editingBook.reads.some(r => r.started && r.finished && localDateInput(r.finished) < localDateInput(r.started) && !JSON.parse(editingSource || "{}").reads?.some(old=>old.started===r.started && old.finished===r.finished))) return alert("A finish date cannot precede its start date.");
 
     const data = {
         title:             document.getElementById("editTitle").value.trim(),
@@ -526,7 +558,9 @@ document.getElementById("saveEdit").addEventListener("click", () => {
         format:            document.getElementById("editFormat").value.trim()   || null,
         publisher:         document.getElementById("editPublisher").value.trim()|| null,
         additionalAuthors: document.getElementById("editAdditionalAuthors").value.split(",").map(s => s.trim()).filter(Boolean),
+        owned: document.getElementById("editOwned").checked,
         altTitles: {
+            ...editingBook.altTitles,
             pl: document.getElementById("editAltTitlePl").value.trim() || null,
             en: document.getElementById("editAltTitleEn").value.trim() || null,
             ja: document.getElementById("editAltTitleJa").value.trim() || null,
@@ -539,69 +573,58 @@ document.getElementById("saveEdit").addEventListener("click", () => {
         rating:         Number(document.getElementById("editRating").value) || 0,
         notes:          document.getElementById("editNotes").value.trim(),
         coverUrl:       document.getElementById("editCoverUrl").value.trim() || null,
-        reads:          editingBook.reads.map(r => ({ started: r.started, finished: r.finished })),
+        reads:          editingBook.reads.map(r => ({ ...r, currentPage: Math.max(0, Number(r.currentPage) || 0) })),
         emojis:         editingBook.emojis || [],
         quotes:         editingBook.quotes
-            .map(q => ({ text: q.text.trim(), page: q.page, date: q.date, favorite: !!q.favorite }))
+            .map(q => ({ ...q, text: q.text }))
             .filter(q => q.text.length > 0),
         dateAdded
     };
 
-    // Save collapsed state
-    const collapsed = [];
-    document.querySelectorAll(".edit-section").forEach((sec, idx) => {
-        if (sec.classList.contains("collapsed")) collapsed.push(idx);
-    });
-    localStorage.setItem("reading_edit_collapsed_sections", JSON.stringify(collapsed));
-
-    if (data.exclusiveShelf === "currently-reading") {
-        if (data.reads.length === 0 || data.reads[data.reads.length - 1].finished !== null) {
-            data.reads.push({ started: now, finished: null });
+    if (data.coverUrl && !/^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(data.coverUrl)) return alert('Invalid cover URL.');
+    const bookId = editingBook.importOrder ?? nextImportOrder;
+    const existing = books.find(b=>b.importOrder===bookId);
+    if (editingSource !== (existing ? JSON.stringify(existing) : null)) return alert('Book changed. Reopen it.');
+    if (existing) {
+        for (const key of Object.keys(data)) {
+            const id = 'edit'+key[0].toUpperCase()+key.slice(1);
+            const field = document.getElementById(id);
+            if (field && originalFields[id]===(field.type==='checkbox'?field.checked:field.value)) delete data[key];
         }
-    } else if (data.exclusiveShelf !== "read") {
-        data.reads = data.reads.filter(r => r.finished !== null);
-    }
-
-    let savedBook;
-    if (editingBook?.importOrder) {
-        const index = books.findIndex(b => b.importOrder === editingBook.importOrder);
-        if (index !== -1) {
-            books[index] = { ...books[index], ...data };
-            savedBook = books[index];
+        for(const lang of ['Pl','En','Ja']) {
+            const id='editAltTitle'+lang;
+            if (originalFields[id]===document.getElementById(id).value && !(lang.toLowerCase() in editingBook.altTitles)) delete data.altTitles[lang.toLowerCase()];
         }
-    } else {
-        data.importOrder = nextImportOrder++;
-        books.unshift(data);
-        savedBook = data;
     }
-
-    const bookId  = savedBook.importOrder;
-    const isFav   = document.getElementById("editFavourite").checked;
-    if (isFav) {
-        if (!profile.favourites.includes(bookId)) profile.favourites.push(bookId);
-    } else {
-        profile.favourites = profile.favourites.filter(id => id !== bookId);
-    }
-
-    const isFavSeries = document.getElementById("editFavouriteSeries").checked;
-    if (isFavSeries && data.series && !profile.favouriteSeries.includes(data.series)) {
-        profile.favouriteSeries.push(data.series);
-    } else if (!isFavSeries && data.series) {
-        profile.favouriteSeries = profile.favouriteSeries.filter(s => s !== data.series);
-    }
-
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-    saveBooksToLocal();
-    renderAll();
-    closeEditModal();
+    const draft = {...editingBook,...data,importOrder:bookId};
+    const updated = existing ? books.map(b=>b===existing ? draft : b) : [draft,...books];
+    const nextProfile = normalizeProfile(profile);
+    const setFavourite = (key,id,active) => {
+        const values = new Set(nextProfile[key]);
+        if (active) values.add(id); else values.delete(id);
+        nextProfile[key] = [...values];
+    };
+    setFavourite('favourites',bookId,document.getElementById('editFavourite').checked);
+    if(draft.series) setFavourite('favouriteSeries',draft.series,document.getElementById('editFavouriteSeries').checked);
+    commitEditor(normalizeBooks(updated),nextProfile);
 });
-
-document.getElementById("removeBook").addEventListener("click", () => {
-    if (!editingBook || !confirm("Really remove this book?")) return;
-    profile.favourites = profile.favourites.filter(id => id !== editingBook.importOrder);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-    books = books.filter(b => b !== editingBook);
-    saveBooksToLocal();
-    renderAll();
+function commitEditor(updated, nextProfile) {
+    try {
+        if (editingProfile !== localStorage.getItem(PROFILE_KEY)) throw Error('Profile changed. Reopen editor.');
+        commitLibrary(updated,{[PROFILE_KEY]:JSON.stringify(nextProfile)});
+    } catch (error) {
+        document.getElementById('editorError').textContent=error.message;
+        return;
+    }
+    profile=nextProfile;
     closeEditModal();
-});
+    renderAll();
+}
+document.getElementById('cancelEdit').onclick = requestCloseEditor;
+document.getElementById('removeBook').onclick = () => {
+    const id=editingBook?.importOrder;
+    if (!id || !confirm('Delete this book?')) return;
+    const nextProfile=normalizeProfile(profile);
+    nextProfile.favourites=nextProfile.favourites.filter(value=>value!==id);
+    commitEditor(books.filter(b=>b.importOrder!==id),nextProfile);
+};

@@ -1,92 +1,61 @@
-function parseCSVLine(line) {
-    const result = [];
-    let field = "";
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-        const c = line[i];
-        if (c === '"') inQuotes = !inQuotes;
-        else if (c === "," && !inQuotes) {
-            result.push(field);
-            field = "";
+function parseCSVRows(text) {
+    text = String(text).replace(/^\uFEFF/, '');
+    const rows = []; let row = [], field = '', quoted = false;
+    for (let i=0; i<text.length; i++) {
+        const c=text[i];
+        if (c === '"') {
+            if (quoted && text[i+1] === '"') { field += '"'; i++; }
+            else quoted = !quoted;
+        } else if (c === ',' && !quoted) { row.push(field); field=''; }
+        else if ((c === '\n' || c === '\r') && !quoted) {
+            if (c === '\r' && text[i+1] === '\n') i++;
+            row.push(field); if (row.some(v=>v.trim())) rows.push(row); row=[]; field='';
         } else field += c;
     }
-    result.push(field);
-    return result;
+    if (quoted) throw new Error('Unclosed quote in CSV.');
+    row.push(field); if (row.some(v=>v.trim())) rows.push(row);
+    return rows;
 }
-
+function parseCSVLine(line) { return parseCSVRows(line)[0] || []; }
 function parseCSV(text) {
-    const lines = text.split(/\r?\n/).filter(l => l.trim());
-    if (!lines.length) return alert("Empty file");
-    const headers = lines[0].split(",").map(h => h.replace(/^"|"$/g, "").trim());
-    const idx = name => headers.findIndex(h => h.toLowerCase() === name.toLowerCase()); // case-insensitive for safety
-
-    const titleIdx = idx("title") !== -1 ? idx("title") : idx("book title");
-    const authorIdx = idx("author");
-    const exclusiveIdx = idx("exclusive shelf");
-    const shelvesIdx = idx("bookshelves");
-    const pagesIdx = idx("number of pages");
-    const yearIdx = idx("original publication year");
-    const ratingIdx = idx("my rating");
-    const notesIdx = idx("my review");
-    const isbnIdx = headers.findIndex(h => h.toLowerCase().includes("isbn"));
-
-    books = [];
-    nextImportOrder = 1;
-
-    for (let i = 1; i < lines.length; i++) {
-        const cols = parseCSVLine(lines[i]);
-        if (cols.length < headers.length) continue; // skip malformed
-        if (!cols[titleIdx]) continue;
-
-        let exclusive = cols[exclusiveIdx] || "read";
-        exclusive = exclusive.toLowerCase();
-
-        let extraShelves = cols[shelvesIdx] ? cols[shelvesIdx].split(",").map(s => s.trim()).filter(Boolean) : [];
-        extraShelves = extraShelves.filter(s => s.toLowerCase() !== exclusive);
-
-        let isbn = "";
-        if (isbnIdx !== -1 && cols[isbnIdx]) {
-            isbn = cols[isbnIdx].replace(/[^0-9X]/gi, "");
+    try {
+        const rows = parseCSVRows(text);
+        if (!rows.length) throw new Error('Empty file.');
+        const headers=rows[0].map(v=>v.trim().toLowerCase());
+        const index=name=>headers.indexOf(name.toLowerCase());
+        const titleIndex=index('Title') < 0 ? index('Book Title') : index('Title');
+        if (titleIndex < 0) throw new Error('CSV is missing a Title column.');
+        const result=[];
+        for (const cols of rows.slice(1)) {
+            if (!cols[titleIndex]?.trim()) continue;
+            if (cols.length !== headers.length) throw new Error(`Wrong column count near book ${result.length+1}.`);
+            const get=name=>cols[index(name)] || '';
+            const shelf=get('Exclusive Shelf').toLowerCase() || 'read';
+            const finished=normalizeDate(get('Date Read'));
+            result.push({title:cols[titleIndex],author:get('Author'),exclusiveShelf:shelf,owned:Number(get("Owned Copies"))>0,
+                shelves:get('Bookshelves').split(',').map(s=>s.trim()).filter(s=>s && s.toLowerCase()!==shelf),
+                pages:Number(get('Number of Pages'))||0,year:Number(get('Original Publication Year')||get('Year Published'))||null,
+                rating:Number(get('My Rating'))||0,notes:get('My Review')||get('Private Notes'),
+                importOrder:result.length+1,dateAdded:normalizeDate(get('Date Added'))||Date.now(),
+                isbn:(get('ISBN13')||get('ISBN')).replace(/[^0-9X]/gi,'')||null,
+                publisher:get('Publisher'),format:get('Binding'),additionalAuthors:get('Additional Authors').split(',').map(v=>v.trim()).filter(Boolean),
+                reads:finished ? [{started:null,finished}] : shelf==='currently-reading' ? [{started:null,finished:null,currentPage:0}] : [],tags:[]});
         }
-
-        const book = {
-            title: cols[titleIdx] || "",
-            author: cols[authorIdx] || "",
-            exclusiveShelf: exclusive,
-            shelves: extraShelves,
-            pages: Number(cols[pagesIdx]) || 0,
-            year: Number(cols[yearIdx]) || null,
-            rating: Number(cols[ratingIdx]) || 0,
-            notes: cols[notesIdx] || "",
-            importOrder: nextImportOrder++,
-            dateAdded: Date.now(),
-            isbn: isbn || null,
-            reads: [],
-            tags: []
-        };
-      
-        books.push(book);
-    }
-
-    saveBooksToLocal();
-    renderAll();
-    alert("CSV imported successfully! Books added/replaced.");
+        if (!result.length) throw new Error('No books found. Your current list was kept.');
+        applyImportedData({books:result, profile:{...profile,favourites:[]},goals,challenges,shelfColors}); alert(`CSV imported successfully: ${books.length} books.`);
+    } catch(error) { alert('CSV import failed: '+error.message); }
 }
-
 function importJSON(text) {
-    let data;
-    try { data = JSON.parse(text); } catch { return alert("Invalid JSON"); }
-    if (!data.books || !Array.isArray(data.books)) return alert("Invalid export format");
-    if (!confirm("JSON import will replace current list. Continue?")) return;
-    books = data.books || [];
-    // Optional: restore profile/goals/shelfColors if in export
-    if (data.profile) profile = data.profile;
-    if (data.goals) goals = data.goals;
-    if (data.shelfColors) shelfColors = data.shelfColors;
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-    localStorage.setItem(GOALS_KEY, JSON.stringify(goals));
-    localStorage.setItem(SHELF_COLORS_KEY, JSON.stringify(shelfColors));
-    saveBooksToLocal();
-    renderAll();
-    alert("JSON imported successfully!");
+    try {
+        let data=JSON.parse(text.replace(/^\uFEFF/, ""));
+        if(Array.isArray(data)) data={books:data};
+        if (isRecord(data) && typeof data.reading_list_data === "string") {
+            const storage=data;
+            data={books:JSON.parse(storage.reading_list_data), profile:JSON.parse(storage.reading_list_profile||"{}"), goals:JSON.parse(storage.reading_goals_per_year||"{}"), shelfColors:JSON.parse(storage.reading_shelf_colors||"{}"), challenges:JSON.parse(storage.reading_challenges||"[]"), storage};
+        }
+        if (!isRecord(data) || !Array.isArray(data.books)) throw new Error('Missing book list.');
+        normalizeBooks(data.books);
+        if (!confirm('JSON import will replace current list and restore exported settings. Continue?')) return;
+        applyImportedData(data); alert('JSON imported successfully!');
+    } catch(error) { alert('JSON import failed: '+error.message); }
 }

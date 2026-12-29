@@ -541,96 +541,6 @@
     width: 100%;
   }
 
-  /* ── 16. Battle (Duel) tab ───────────────────────────────────────────────── */
-  #battleSubNav {
-    overflow-x: auto !important;
-    flex-wrap: nowrap !important;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-    padding-bottom: 4px;
-  }
-
-  #battleSubNav::-webkit-scrollbar {
-    display: none;
-  }
-
-  .battle-subnav {
-    white-space: nowrap;
-    flex-shrink: 0;
-    font-size: 0.82em;
-    padding: 6px 10px;
-  }
-
-  /* Rankings table */
-  .battle-rank-header,
-  .battle-rank-row {
-    grid-template-columns: 28px 1fr 52px 28px !important;
-    gap: 4px;
-    padding: 6px 4px;
-    font-size: 0.8em;
-  }
-
-  .rh-range, .rh-ev, .rh-calib {
-    display: none !important;
-  }
-
-  /* Nth-child selectors for ranked book row cells (range, evidence, calib) */
-  .battle-rank-row > span:nth-child(4),
-  .battle-rank-row > span:nth-child(6),
-  .battle-rank-row > span:nth-child(7) {
-    display: none !important;
-  }
-
-  /* Lobby mode grid */
-  .lobby-mode-grid {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 5px;
-  }
-
-  .lobby-mode-btn {
-    padding: 9px 5px;
-  }
-
-  .lobby-mode-label { font-size: 0.76em; }
-  .lobby-mode-size  { font-size: 0.66em; }
-
-  /* Classic arena */
-  .battle-arena {
-    flex-direction: column;
-    align-items: center;
-  }
-
-  .battle-card {
-    max-width: 100%;
-    width: 100%;
-  }
-
-  /* Complex arena */
-  .complex-arena {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .complex-shelf-slots {
-    flex-wrap: wrap;
-  }
-
-  .complex-shelf-slot {
-    min-width: 100px;
-  }
-
-  /* Calibration reasoning box */
-  .calib-reasoning {
-    font-size: 0.8em;
-    padding: 10px 12px;
-  }
-
-  /* Winner screens */
-  .battle-winner-screen {
-    padding: 20px 12px;
-  }
-
   /* ── 17. Options tab ─────────────────────────────────────────────────────── */
   #authEmail,
   #authPassword {
@@ -713,21 +623,6 @@
   /* Year Review: single-column stats on very small screens */
   .review-stats-grid {
     grid-template-columns: 1fr !important;
-  }
-
-  /* Battle cards: stacked */
-  .battle-arena {
-    flex-direction: column;
-    align-items: center;
-  }
-
-  .battle-card {
-    max-width: 100%;
-    width: 100%;
-  }
-
-  .lobby-mode-grid {
-    grid-template-columns: repeat(2, 1fr);
   }
 
 } /* end @media 480px */

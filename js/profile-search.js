@@ -4,7 +4,7 @@
 // ── Publish / unpublish ───────────────────────────────────────────────────────
 
 async function publishProfile() {
-    if (!currentUser) return;
+    if (!currentUser || window.__sharedView) return;
 
     if (!profileSearchable) {
         await db.ref("profiles/" + currentUser.uid).remove();
@@ -44,7 +44,7 @@ async function searchProfiles(query) {
     snap.forEach(child => {
         // Exclude own profile from results
         if (currentUser && child.key === currentUser.uid) return;
-        results.push({ uid: child.key, ...child.val() });
+        results.push({ ...child.val(), uid: child.key });
     });
     return results;
 }
@@ -77,8 +77,7 @@ async function viewFoundProfile(uid) {
     }
 
     // Reuse the existing share view pathway — it handles everything
-    await loadSharedView(uid);
-    switchTab("list");
+    await loadSharedView(uid,data);
 }
 
 // ── Render search results ─────────────────────────────────────────────────────
@@ -96,19 +95,19 @@ function renderSearchResults(results, query) {
 
     if (results.length === 0) {
         container.innerHTML = `<p style="color:#aaa; text-align:center; padding:24px;">
-            No users found matching <strong style="color:#eee;">"${escapeSearchHtml(query)}"</strong>.
+            No users found matching <strong style="color:#eee;">"${escapeHTML(query)}"</strong>.
         </p>`;
         return;
     }
 
     let html = `<p style="color:#888; font-size:0.85em; margin-bottom:16px;">
         ${results.length} result${results.length !== 1 ? "s" : ""} for
-        <strong style="color:#ccc;">"${escapeSearchHtml(query)}"</strong>
+        <strong style="color:#ccc;">"${escapeHTML(query)}"</strong>
     </p>`;
 
     results.forEach(r => {
         const avatarHtml = r.picture
-            ? `<img src="${escapeSearchHtml(r.picture)}" alt=""
+            ? `<img src="${escapeHTML(r.picture)}" alt=""
                    style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid #444;flex-shrink:0;"
                    onerror="this.style.display='none'">`
             : `<div style="width:52px;height:52px;border-radius:50%;background:#333;border:2px solid #444;
@@ -119,7 +118,7 @@ function renderSearchResults(results, query) {
         const bioHtml = r.bio
             ? `<div style="color:#aaa;font-size:0.85em;margin-top:4px;
                            white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:380px;">
-                    ${escapeSearchHtml(r.bio.slice(0, 120))}${r.bio.length > 120 ? "…" : ""}
+                    ${escapeHTML(String(r.bio).slice(0, 120))}${escapeHTML(r.bio.length > 120 ? "…" : "")}
                </div>`
             : "";
 
@@ -135,11 +134,11 @@ function renderSearchResults(results, query) {
                         margin-bottom:10px;">
                 ${avatarHtml}
                 <div style="flex:1;min-width:0;">
-                    <strong style="font-size:1.05em;">${escapeSearchHtml(r.nick || "Anonymous")}</strong>
+                    <strong style="font-size:1.05em;">${escapeHTML(r.nick || "Anonymous")}</strong>
                     ${bioHtml}
                     ${booksHtml}
                 </div>
-                <button onclick="viewFoundProfile('${r.uid}')"
+                <button data-uid="${escapeHTML(r.uid)}" onclick="viewFoundProfile(this.dataset.uid)"
                         style="padding:7px 18px;background:#2a3a1a;border:1px solid #5a7a3a;
                                color:#8bc34a;border-radius:6px;cursor:pointer;white-space:nowrap;flex-shrink:0;">
                     View profile
@@ -159,10 +158,3 @@ function renderSearchTab() {
     if (input) input.focus();
 }
 
-// ── Small helper (avoids pulling in the full escapeHtml from year-review) ────
-function escapeSearchHtml(str) {
-    if (!str) return "";
-    const d = document.createElement("div");
-    d.textContent = String(str);
-    return d.innerHTML;
-}

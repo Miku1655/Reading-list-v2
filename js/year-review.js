@@ -15,7 +15,7 @@ async function preloadAndConvertCovers(booksNeedingCovers) {
         
         // Download the cover and convert to data URL (local copy)
         try {
-            const response = await fetch(book.coverUrl);
+            const response = await fetch(book.coverUrl, {signal:AbortSignal.timeout(10000)});
             if (!response.ok) throw new Error("Fetch failed");
             
             const blob = await response.blob();
@@ -100,7 +100,7 @@ async function generateYearReview(year) {
     const authorCount = {};
     const allBooksThisYear = [];
 
-    books.forEach(book => {
+    readingBooks().forEach(book => {
         let finishesInYear = 0;
         book.reads.forEach(read => {
             if (read.finished) {
@@ -138,7 +138,7 @@ async function generateYearReview(year) {
 
     let html = `<div class="review-header">
         <div class="review-year-badge">${year}</div>
-        <div class="review-nick">${profile.nick ? profile.nick + "'s" : "My"} Reading Journey</div>
+        <div class="review-nick">${escapeHTML(profile.nick ? profile.nick + "'s" : "My")} Reading Journey</div>
         <h2>Year in Review</h2>
     </div>`;
 
@@ -296,6 +296,7 @@ async function captureCleanPanel() {
     header.style.display = "none";
     footer.style.display = "none";
 
+    try {
     // Wait for all images to be fully loaded
     const images = panel.querySelectorAll('img');
     await Promise.all(Array.from(images).map(img => {
@@ -320,11 +321,11 @@ async function captureCleanPanel() {
         removeContainer: true
     });
 
-    // Restore UI
-    header.style.display = originalHeaderDisplay;
-    footer.style.display = originalFooterDisplay;
-
     return canvas;
+    } finally {
+        header.style.display = originalHeaderDisplay;
+        footer.style.display = originalFooterDisplay;
+    }
 }
 
 async function exportReviewAsPNG() {
@@ -340,7 +341,8 @@ async function exportReviewAsPNG() {
         const year = document.getElementById("reviewYearSelect").value;
         link.download = `Year-in-Review-${year}.png`;
         link.href = canvas.toDataURL("image/png");
-        link.click();
+        const image = await (await fetch(link.href)).blob();
+        await saveDownload(image, link.download);
         
         exportBtn.textContent = "✓ Downloaded!";
         setTimeout(() => {

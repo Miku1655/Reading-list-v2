@@ -1,6 +1,6 @@
 // render-quiz.js - Fixed: no immediate reveal, hide author until next/reveal
 
-let currentQuizBook = null;
+let currentQuizBook = null, quizTimer=null;
 let currentQuizType = null;
 let _quizListenersAttached = false; // FIX: prevent stacking listeners on every tab visit
 
@@ -24,7 +24,7 @@ function renderQuizPrompt(book, type) {
         return;
     }
 
-    let html = `<strong>${book.title}</strong>`;
+    let html = `<strong>${escapeHTML(book.title)}</strong>`;
     if (book.series) {
         html += ` (${book.series}`;
         if (book.seriesNumber) html += ` #${book.seriesNumber}`;
@@ -33,7 +33,7 @@ function renderQuizPrompt(book, type) {
     html += "<br>";
 
     if (type === "location" || type === "year") {
-        html += `<em>${book.author}</em>`;
+        html += `<em>${escapeHTML(book.author)}</em>`;
     } else if (type === "author") {
         html += `<p style="margin: 30px 0; font-style: italic; color: #888;">(Think: who is the author?)</p>`;
     }
@@ -51,14 +51,14 @@ function renderQuizPrompt(book, type) {
 }
 
 function showRevealAndNext() {
-    if (!currentQuizBook || !currentQuizType) return;
+    if (!currentQuizBook || !currentQuizType || quizTimer) return;
 
     const promptEl = document.getElementById("quizPrompt");
     let revealHtml = `<div style="margin:24px 0; padding:18px; background:#2a2a2a; border:1px solid #555; border-radius:10px;">`;
 
     if (currentQuizType === "author") {
         const count = currentQuizBook.reads?.filter(r => r.finished).length || 0;
-        revealHtml += `<strong>Author:</strong> ${currentQuizBook.author}<br>`;
+        revealHtml += `<strong>Author:</strong> ${escapeHTML(currentQuizBook.author)}<br>`;
         revealHtml += `<em>Reads: ${count}</em>`;
     } else if (currentQuizType === "location") {
         revealHtml += `<em>Got it in mind? Maybe time to check your shelves... 📚</em>`;
@@ -79,7 +79,8 @@ function showRevealAndNext() {
     revealHtml += `</div>`;
     promptEl.innerHTML += revealHtml;
 
-    setTimeout(() => {
+    quizTimer=setTimeout(() => {
+        quizTimer=null;
         const nextBook = getRandomBook();
         currentQuizBook = nextBook;
         renderQuizPrompt(nextBook, currentQuizType);
@@ -87,6 +88,7 @@ function showRevealAndNext() {
 }
 
 function startOrNextQuiz() {
+    clearTimeout(quizTimer);quizTimer=null;
     const type = document.getElementById("quizTypeSelect").value;
     currentQuizType = type;
 
@@ -121,6 +123,11 @@ function initQuizListeners() {
 window.renderQuiz = function () {
     const tab = document.getElementById("tab-quiz");
     if (tab && tab.classList.contains("active")) {
+        if(currentQuizBook && !getEligibleBooks().includes(currentQuizBook)){
+            clearTimeout(quizTimer);quizTimer=null;currentQuizBook=null;
+            document.getElementById("quizPrompt").textContent='';
+            document.getElementById("quizNextBtn").style.display='none';
+        }
         initQuizListeners();
     }
 };

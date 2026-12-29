@@ -1,11 +1,11 @@
 auth.onAuthStateChanged(user => {
     currentUser = user;
+    if(user)document.getElementById("authPassword").value="";
     const syncStatus = document.getElementById("syncStatus");
     const signInBtn = document.getElementById("signInBtn");
     const signUpBtn = document.getElementById("signUpBtn");
     const signOutBtn = document.getElementById("signOutBtn");
     const cloudButtons = document.getElementById("cloudButtons");
-    const coverCloudButtons = document.getElementById("coverCloudButtons");
 
     if (user) {
         userRef = db.ref("users/" + user.uid);
@@ -14,7 +14,6 @@ auth.onAuthStateChanged(user => {
         signUpBtn.style.display = "none";
         signOutBtn.style.display = "inline-block";
         cloudButtons.style.display = "block";
-        coverCloudButtons.style.display = "block";
     } else {
         userRef = null;
         syncStatus.textContent = "Not signed in (local only)";
@@ -22,8 +21,6 @@ auth.onAuthStateChanged(user => {
         signUpBtn.style.display = "inline-block";
         signOutBtn.style.display = "none";
         cloudButtons.style.display = "none";
-        coverCloudButtons.style.display = "none";
     }
-    loadLocalData();
-    renderAll();
+    // The local app initializes separately; auth changes only update account UI.
 });

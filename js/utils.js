@@ -1,5 +1,5 @@
 function getReadCount(book) {
-    return book.reads ? book.reads.filter(r => r.finished !== null).length : 0;
+    return book.reads ? book.reads.filter(r => normalizeDate(r.finished) !== null).length : 0;
 }
 function getLatestFinished(book) {
     if (!book.reads || book.reads.length === 0) return 0;
@@ -13,10 +13,8 @@ function getCurrentReadStart(book) {
 }
 function getSortTimestamp(book) {
  
-    const latestFinished = getLatestFinished(book);
-    if (latestFinished > 0) return latestFinished;
-    const currentStart = getCurrentReadStart(book);
-    if (currentStart > 0) return currentStart;
+    const latest=Math.max(getLatestFinished(book),book.exclusiveShelf==='currently-reading'?getCurrentReadStart(book):0);
+    if(latest>0)return latest;
     return book.dateAdded || 0;
 }
 function compare(a, b, col) {
@@ -50,7 +48,7 @@ function calculateReadingSpeeds() {
     const validReads = [];
     const msPerDay = 1000 * 60 * 60 * 24;
 
-    books.forEach(book => {
+    readingBooks().forEach(book => {
         if (!book.reads || book.pages <= 0) return;
         book.reads.forEach(read => {
             if (read.started !== null && read.finished !== null && read.finished >= read.started) {
@@ -88,32 +86,12 @@ function calculateReadingSpeeds() {
 }
 function calculatePerYear() {
     const perYear = {};
-    books.forEach(b => {
+    readingBooks().forEach(b => {
         if (!b.reads) return;
         b.reads.forEach(read => {
-            if (!read.finished) return;
-            let timestamp = read.finished;
-            if (typeof timestamp === 'string') {
-                timestamp = Date.parse(timestamp);
-                if (isNaN(timestamp)) {
-                    const cleaned = timestamp.trim().replace(/(\d+)(st|nd|rd|th)/, '$1');
-                    timestamp = Date.parse(cleaned);
-                }
-                if (isNaN(timestamp)) {
-                    console.warn("Could not parse finished date – skipping:", read.finished, "in book:", b.title || "unknown");
-                    return;
-                }
-            } else if (typeof timestamp === 'number') {
-            } else {
-                console.warn("Unexpected finished type – skipping:", typeof timestamp, read.finished, "in book:", b.title);
-                return;
-            }
-            const dt = new Date(timestamp);
-            const y = dt.getFullYear();
-            if (isNaN(y)) {
-                console.warn("Invalid year after parsing – skipping:", read.finished);
-                return;
-            }
+            const timestamp=normalizeDate(read.finished);
+            if(timestamp==null)return;
+            const y=new Date(timestamp).getFullYear();
             perYear[y] = perYear[y] || { books: 0, pages: 0 };
             perYear[y].books++;
             perYear[y].pages += b.pages || 0;
@@ -122,15 +100,15 @@ function calculatePerYear() {
     return perYear;
 }
 function calculateDistributions() {
-    const readBooks = books.filter(b => b.exclusiveShelf === "read");
+    const readBooks = readingBooks().filter(b => b.exclusiveShelf === "read");
     const status = { read: 0, "currently-reading": 0, "to-read": 0, dnf: 0 };
-    books.forEach(b => {
+    readingBooks().forEach(b => {
         const shelf = b.exclusiveShelf || "to-read";
         status[shelf]++;
     });
-    const language = {};
-    const country = {};
-    const genre = {};
+    const language = Object.create(null);
+    const country = Object.create(null);
+    const genre = Object.create(null);
     readBooks.forEach(b => {
         const l = (b.language || "").trim() || "Unknown";
         language[l] = (language[l] || 0) + 1;
@@ -145,7 +123,7 @@ function calculateDistributions() {
         country,
         genre,
         readCount: readBooks.length,
-        totalBooks: books.length
+        totalBooks: readingBooks().length
     };
 }
 function prepareChartData(map, maxItems = 8) {
@@ -188,7 +166,7 @@ function getYearStats(year) {
 }
 
 function getSeriesProgress(seriesName) {
-    const seriesBooks = books.filter(b => b.series === seriesName);
+    const seriesBooks = readingBooks().filter(b => b.series === seriesName);
     if (seriesBooks.length === 0) return null;
     const total = seriesBooks.length;
     const completed = seriesBooks.filter(b => b.exclusiveShelf === "read").length;
@@ -458,7 +436,7 @@ function normalizeCountryName(name) {
 }
 
 function getCountriesRead() {
-    const readBooks = books.filter(b => b.exclusiveShelf === "read" && b.country);
+    const readBooks = readingBooks().filter(b => b.exclusiveShelf === "read" && b.country);
     const countryCount = {};
     readBooks.forEach(b => {
         const code = normalizeCountryName(b.country);
