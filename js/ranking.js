@@ -7,11 +7,13 @@ let undoVotes=[], duelPlaying=false, duelMessage='';
 const normalizeBattleOrder=value=>value==='bottom-up'?value:'random';
 const touchHand=()=>!!window.ReadingListNative || matchMedia('(max-width:768px)').matches;
 const maxHand=()=>touchHand()?9:10;
-const duelWidth=()=>Math.min(maxHand(),Math.max(2,Math.trunc(Number(localStorage.getItem(DUEL_WIDTH_KEY))||(touchHand()?9:4))));
+const duelWidth=()=>Math.min(maxHand(),Math.max(2,Math.trunc(Number(localStorage.getItem(DUEL_WIDTH_KEY))||9)));
 const widthOptions=()=>Array.from({length:maxHand()-1},(_,i)=>'<option>'+ (i+2) +'</option>').join('');
 function setDuelWidth(value) {
     localStorage.setItem(DUEL_WIDTH_KEY,value);
     document.getElementById('duelWidth').value=duelWidth();
+    const label=document.getElementById('handLabel');
+    if(label)label.textContent='Keep your top '+duelWidth();
 }
 function saveBattleOrder(value) {
     battleOrder=normalizeBattleOrder(value);
@@ -35,7 +37,7 @@ function loadBattleData() {
     const source=localStorage.getItem(BATTLE_KEY);
     if (source!==battleSource) {undoVotes=[];duelPlaying=false;}
     battleData=readDuel();
-    if(battleData.turn?.width>maxHand())battleData.turn.width=maxHand();
+    if(battleData.turn?.mode!=='hand' && battleData.turn?.width>maxHand())battleData.turn.width=maxHand();
     battleSource=source;
     battleRankingLimit=Math.min(500,Math.max(1,Math.trunc(Number(localStorage.getItem(BATTLE_LIMIT_KEY))||20)));
     battleOrder=normalizeBattleOrder(localStorage.getItem(BATTLE_ORDER_KEY));
@@ -86,7 +88,13 @@ function insertInOrder(id,index,base) {
     battleData.order=order;
 }
 function validTurn(t,deck) {
-    if (!t || !['hand','single','place','review'].includes(t.mode)) return false;
+    if (!t || !['hand','precision','single','place','review'].includes(t.mode)) return false;
+    if(t.mode==='hand') {
+        const ids=[...(Array.isArray(t.slots)?t.slots:[]),t.target,...(Array.isArray(t.queue)?t.queue:[])];
+        return Array.isArray(t.slots) && Array.isArray(t.queue) && Number.isSafeInteger(t.total) && t.total>t.queue.length && t.slots.length>0 && t.slots.length<=10 &&
+            ids.every(id=>deck.byId.has(id)) && new Set(ids).size===ids.length &&
+            t.slots.every((id,i)=>deck.order[i]===id);
+    }
     if (t.mode==='review') return deck.order[t.index]===t.a && deck.order[t.index+1]===t.b && deck.byId.has(t.a) && deck.byId.has(t.b)
         && Number.isInteger(t.start) && t.start>=0 && t.end<=deck.order.length && t.start<=t.index && t.index+1<t.end && Array.isArray(t.skip);
     const base=deck.order.filter(id=>id!==t.target);
@@ -99,17 +107,50 @@ function validTurn(t,deck) {
 function newTurn(mode,target,queue=[]) {
     const {order}=duelDeck(),base=order.filter(x=>x!==target);
     const t={mode,target,base,lo:0,hi:base.length,width:duelWidth(),queue,answers:[]};
+    if(mode==='place' && !order.includes(target)){
+        const {lo,hi}=DuelRating.bounds(battleData,target,base);
+        if(lo<hi)Object.assign(t,{lo,hi});
+    }
     if (mode==='place' && order.includes(target)) Object.assign(t,{focus:order.indexOf(target),stride:0});
     return t;
 }
 function nextPlacement(mode,queue) {
     const deck=duelDeck(),waiting=new Set(deck.waiting.map(b=>b.importOrder));
     queue=queue.filter(id=>waiting.has(id));
-    if(!deck.order.length && queue.length>=2) {
+    const base=deck.order.slice();
+    if(!base.length && queue.length>=2) {
         const seed=queue.shift();
-        battleData.order.push(seed);
+        battleData.order.push(seed);base.push(seed);
     }
-    battleData.turn=queue.length && duelDeck().order.length ? newTurn(mode,queue[0],queue.slice(1)) : null;
+    battleData.turn=null;
+    while(queue.length && base.length) {
+        const target=queue.shift();
+        const {lo,hi}=DuelRating.bounds(battleData,target,base);
+        if(lo!==hi) {
+            battleData.turn={mode,target,base,lo,hi,width:duelWidth(),queue,answers:[]};
+            break;
+        }
+        // Exactly one possible gap. No new vote or manufactured pair.
+        insertInOrder(target,lo,base);
+        base.splice(lo,0,target);
+    }
+}
+function calibrationSeeds(deck) {
+    return (battleData.seeds||[]).filter(id=>deck.byId.has(id));
+}
+function startCalibration(mode,deck) {
+    const seeds=calibrationSeeds(deck),pending=new Set(seeds);
+    const queue=[...seeds,...scheduleBooks(deck.waiting)];
+    if(!queue.length) {
+        if(mode==='single')nextReview(0,deck.order.length);
+        return;
+    }
+    // Random starters were never compared to each other. Keep all their
+    // pair results, but do not use their initial deal order as evidence.
+    battleData.order=battleData.order.filter(id=>!pending.has(id));
+    battleData.seeds=(battleData.seeds||[]).filter(id=>!pending.has(id));
+    nextPlacement(mode,queue);
+    if(!battleData.turn)duelMessage='All placed';
 }
 function nextReview(start,end,skip=[]) {
     const {order}=duelDeck();
@@ -122,12 +163,13 @@ function beginDuel(mode,id,start,end) {
     if (battleData.turn && !confirm('Replace the paused round? Placed books stay ranked.')) return;
     undoVotes=[]; duelMessage='';
     if(!changeDuel(()=>{
-        if(mode==='review') nextReview(start,end);
+        if(mode==='hand') dealHand(deck);
+        else if(mode==='review') nextReview(start,end);
         else if(mode==='place') {
             if (!deck.byId.has(id)) throw Error('Unavailable book.');
             if (!deck.order.length) battleData.order.push(deck.waiting.find(b=>b.importOrder!==id).importOrder);
             battleData.turn=newTurn('place',id);
-        } else nextPlacement(mode,scheduleBooks(deck.waiting));
+        } else startCalibration(mode,deck);
     }))return;
     duelPlaying=!!battleData.turn;
     switchBattleView('play');
@@ -138,7 +180,8 @@ function voteDuel(choice) {
     if(!changeDuel(()=>{
         battleData.moves++;
         duelMessage="";
-        if(t.mode==='review') {
+        if(t.mode==='hand') playHand(t,choice);
+        else if(t.mode==='review') {
             const {a,b}=t,order=battleData.order;
             if(choice===1) {
                 const i=order.indexOf(a),j=order.indexOf(b);
@@ -148,14 +191,22 @@ function voteDuel(choice) {
             nextReview(t.start,t.end,[...t.skip,DuelRating.pairKey(a,b)]);
         } else {
             const next=DuelRating.choose(t,choice);
-            next.answers=Array.isArray(t.answers)?t.answers.slice():[];
-            DuelRating.probes(t).forEach((index,i)=>{
+            const pending=Array.isArray(t.answers)?t.answers:[];
+            const probes=DuelRating.probes(t);
+            // Persist each answer immediately, even when the user changes modes
+            // before reaching a single gap. Flush pending pre-1.3.1 answers once.
+            for(const pair of pending) {
+                if(Array.isArray(pair)&&pair.length===2&&pair.includes(t.target)&&pair[0]!==pair[1]&&
+                    pair.every(id=>Number.isSafeInteger(id)&&id>0))DuelRating.record(battleData,...pair);
+            }
+            next.answers=[];
+            probes.forEach((index,i)=>{
                 const id=t.base[index];
-                next.answers.push(i<choice?[id,t.target]:[t.target,id]);
+                DuelRating.record(battleData,i<choice?id:t.target,i<choice?t.target:id,probes.length);
             });
             if (next.lo===next.hi) {
-                for(const pair of next.answers)if(Array.isArray(pair)&&pair.length===2&&pair.includes(t.target)&&pair.every(id=>Number.isSafeInteger(id)&&id>0))DuelRating.record(battleData,...pair);
                 insertInOrder(t.target,next.lo,t.base);
+                battleData.seeds=(battleData.seeds||[]).filter(id=>id!==t.target);
                 duelMessage='#'+(next.lo+1)+' · '+getDisplayTitle(duelDeck().byId.get(t.target));
                 if(t.mode==='place') battleData.turn=null;
                 else nextPlacement(t.mode,t.queue||[]);
