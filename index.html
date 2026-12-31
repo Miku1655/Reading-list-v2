@@ -4,23 +4,23 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Reading List</title>
-    <link rel="stylesheet" href="css/main.css?v=1.4.0">
-    <link rel="stylesheet" href="css/layout.css?v=1.4.0">
-    <link rel="stylesheet" href="css/components.css?v=1.4.0">
-    <link rel="stylesheet" href="css/stats-timeline.css?v=1.4.0">
-    <link rel="stylesheet" href="css/battle.css?v=1.4.0">
-    <link rel="stylesheet" href="css/mobile.css?v=1.4.0">
-    <link rel="stylesheet" href="css/app.css?v=1.4.0">
-<link rel="stylesheet" href="css/preferences.css?v=1.4.0">
-<link rel="stylesheet" href="css/year-review.css?v=1.4.0">
-<link rel="stylesheet" href="css/editor.css?v=1.4.0">
+    <link rel="stylesheet" href="css/main.css?v=1.4.1">
+    <link rel="stylesheet" href="css/layout.css?v=1.4.1">
+    <link rel="stylesheet" href="css/components.css?v=1.4.1">
+    <link rel="stylesheet" href="css/stats-timeline.css?v=1.4.1">
+    <link rel="stylesheet" href="css/battle.css?v=1.4.1">
+    <link rel="stylesheet" href="css/mobile.css?v=1.4.1">
+    <link rel="stylesheet" href="css/app.css?v=1.4.1">
+<link rel="stylesheet" href="css/preferences.css?v=1.4.1">
+<link rel="stylesheet" href="css/year-review.css?v=1.4.1">
+<link rel="stylesheet" href="css/editor.css?v=1.4.1">
 
-    <script src="vendor/chart.umd.js?v=1.4.0"></script>
-    <script src="vendor/firebase-app-compat.js?v=1.4.0"></script>
-    <script src="vendor/firebase-auth-compat.js?v=1.4.0"></script>
-    <script src="vendor/firebase-database-compat.js?v=1.4.0"></script>
-    <script src="vendor/html2canvas.min.js?v=1.4.0"></script>
-    <script src="vendor/jspdf.umd.min.js?v=1.4.0"></script>
+    <script src="vendor/chart.umd.js?v=1.4.1"></script>
+    <script src="vendor/firebase-app-compat.js?v=1.4.1"></script>
+    <script src="vendor/firebase-auth-compat.js?v=1.4.1"></script>
+    <script src="vendor/firebase-database-compat.js?v=1.4.1"></script>
+    <script src="vendor/html2canvas.min.js?v=1.4.1"></script>
+    <script src="vendor/jspdf.umd.min.js?v=1.4.1"></script>
 </head>
 <body>
 
@@ -815,7 +815,7 @@
     <button id="resetBattleBlacklist" class="danger">Reset Duel blacklist</button>
     <button id="clearStorage" class="danger">Clear local library & settings</button></div></details>
     </article></div>
-    <footer class="settings-footer">Version 1.4.0</footer></section>
+    <footer class="settings-footer">Version 1.4.1</footer></section>
 
 <div id="editModal" role="dialog" aria-modal="true" aria-labelledby="editorHeading" style="display:none">
   <div class="book-editor">
@@ -870,6 +870,8 @@
     <div id="yearReviewPanel">
         <header id="reviewHeader">
             <div id="reviewChapters"></div>
+            <button id="reviewDiscard" hidden>Discard</button>
+            <button id="reviewApply" hidden>Save slides</button>
             <button id="reviewMore" aria-label="Year and export" aria-expanded="false" aria-controls="reviewFooter">•••</button>
             <button id="closeYearReview" aria-label="Close">×</button>
         </header>
@@ -884,6 +886,18 @@
             <button id="exportReviewPNG">Save PNG</button>
             <button id="importReviewCovers">Import cover pack</button>
             <input id="reviewCoverFile" hidden type="file" accept=".json,application/json">
+            <details id="reviewKit">
+                <summary>Slide kit</summary>
+                <div>
+                    <button id="reviewKitExport">Export kit</button>
+                    <button id="reviewKitText">View kit</button>
+                    <textarea id="reviewKitJSON" spellcheck="false" aria-label="Slide JSON" placeholder="Paste slide JSON"></textarea>
+                    <button id="reviewKitPreview">Preview</button>
+                    <button id="reviewKitImport">Import slides</button>
+                    <input id="reviewSlideFile" hidden type="file" accept=".json,application/json">
+                    <button id="reviewKitRemove" hidden>Remove custom slides</button>
+                </div>
+            </details>
             <div id="reviewNotice" role="status"></div>
         </div>
         <span id="reviewPosition" aria-live="polite"></span>
@@ -891,41 +905,42 @@
 </div>
 
 <!-- JavaScript files – order matters a bit -->
-<script src="js/app-runtime.js?v=1.4.0"></script>
-<script src="js/config.js?v=1.4.0"></script>
-<script src="js/library.js?v=1.4.0"></script>
-<script src="js/state.js?v=1.4.0"></script>
-<script src="js/utils.js?v=1.4.0"></script>
-<script src="js/firebase.js?v=1.4.0"></script>
-<script src="js/import.js?v=1.4.0"></script>
-<script src="js/alt-titles.js?v=1.4.0"></script>
-<script src="js/books.js?v=1.4.0"></script>
-<script src="js/render-list.js?v=1.4.0"></script>
-<script src="js/render-profile.js?v=1.4.0"></script>
-<script src="js/render-stats.js?v=1.4.0"></script>
-<script src="js/render-quotes.js?v=1.4.0"></script>
-<script src="js/render-quiz.js?v=1.4.0"></script>
-<script src="js/render-timeline.js?v=1.4.0"></script>
-<script src="js/render-map.js?v=1.4.0"></script>
-<script src="js/duel-rating.js?v=1.4.0"></script>
-<script src="js/ranking.js?v=1.4.0"></script>
-<script src="js/battle.js?v=1.4.0"></script>
-<script src="js/hand.js?v=1.4.0"></script>
-<script src="js/challenges.js?v=1.4.0"></script>
-<script src="js/covers.js?v=1.4.0"></script>
-<script src="js/review-art.js?v=1.4.0"></script>
-<script src="js/year-review.js?v=1.4.0"></script>
-<script src="js/ui-core.js?v=1.4.0"></script>
-<script src="js/share.js?v=1.4.0"></script>
-<script src="js/profile-search.js?v=1.4.0"></script>
-<script src="js/cloud-sync.js?v=1.4.0"></script>
-<script src="js/backups.js?v=1.4.0"></script>
-<script src="js/ui-events.js?v=1.4.0"></script>
-<script src="js/ui-year-review.js?v=1.4.0"></script>
-<script src="js/constellation.js?v=1.4.0"></script>
-<script src="js/preferences.js?v=1.4.0"></script>
-<script src="js/mobile-enhancements.js?v=1.4.0" defer></script>
-<script src="js/mobile-nav.js?v=1.4.0" defer></script>
+<script src="js/app-runtime.js?v=1.4.1"></script>
+<script src="js/config.js?v=1.4.1"></script>
+<script src="js/library.js?v=1.4.1"></script>
+<script src="js/state.js?v=1.4.1"></script>
+<script src="js/utils.js?v=1.4.1"></script>
+<script src="js/firebase.js?v=1.4.1"></script>
+<script src="js/import.js?v=1.4.1"></script>
+<script src="js/alt-titles.js?v=1.4.1"></script>
+<script src="js/books.js?v=1.4.1"></script>
+<script src="js/render-list.js?v=1.4.1"></script>
+<script src="js/render-profile.js?v=1.4.1"></script>
+<script src="js/render-stats.js?v=1.4.1"></script>
+<script src="js/render-quotes.js?v=1.4.1"></script>
+<script src="js/render-quiz.js?v=1.4.1"></script>
+<script src="js/render-timeline.js?v=1.4.1"></script>
+<script src="js/render-map.js?v=1.4.1"></script>
+<script src="js/duel-rating.js?v=1.4.1"></script>
+<script src="js/ranking.js?v=1.4.1"></script>
+<script src="js/battle.js?v=1.4.1"></script>
+<script src="js/hand.js?v=1.4.1"></script>
+<script src="js/challenges.js?v=1.4.1"></script>
+<script src="js/covers.js?v=1.4.1"></script>
+<script src="js/review-art.js?v=1.4.1"></script>
+<script src="js/review-slides.js?v=1.4.1"></script>
+<script src="js/year-review.js?v=1.4.1"></script>
+<script src="js/ui-core.js?v=1.4.1"></script>
+<script src="js/share.js?v=1.4.1"></script>
+<script src="js/profile-search.js?v=1.4.1"></script>
+<script src="js/cloud-sync.js?v=1.4.1"></script>
+<script src="js/backups.js?v=1.4.1"></script>
+<script src="js/ui-events.js?v=1.4.1"></script>
+<script src="js/ui-year-review.js?v=1.4.1"></script>
+<script src="js/constellation.js?v=1.4.1"></script>
+<script src="js/preferences.js?v=1.4.1"></script>
+<script src="js/mobile-enhancements.js?v=1.4.1" defer></script>
+<script src="js/mobile-nav.js?v=1.4.1" defer></script>
  
 </body>
 </html>
