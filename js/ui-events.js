@@ -303,20 +303,6 @@ document.getElementById("signUpBtn").addEventListener("click", () => {
 });
 document.getElementById("signOutBtn").addEventListener("click", () => auth.signOut());
 
-// ── Year in Review modal: Escape to close ─────────────────────────────────────
-document.addEventListener("keydown", e => {
-    if (e.key === "Escape") {
-        const modal = document.getElementById("yearReviewModal");
-        if (modal && modal.style.display !== "none") {
-            modal.classList.remove("modal-visible");
-            setTimeout(() => {
-                modal.style.display = "none";
-                if (typeof tempCoverDataUrls !== "undefined") tempCoverDataUrls = {};
-            }, 300);
-        }
-    }
-});
-
 // Initial load
 document.addEventListener("DOMContentLoaded", async () => {
     const params  = new URLSearchParams(location.search);

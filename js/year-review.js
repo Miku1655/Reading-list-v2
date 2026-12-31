@@ -1,358 +1,311 @@
-let tempCoverDataUrls = {};
+// Private, device-local artwork. This file is never included in a cloud save.
+const ReviewCovers=(()=>{
+    let cache;
+    function parse(data){
+        if(data?.format!=='reading-list-art-1'||!isRecord(data.art))throw Error('Invalid pack');
+        const art=new Map();
+        for(const [key,value] of Object.entries(data.art)){
+            if(!/^[a-f0-9]{64}$/.test(key)||typeof value!=='string'||!/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(value))throw Error('Invalid image');
+            art.set(key,value);
+        }
+        if(!art.size)throw Error('Empty pack');
+        return art;
+    }
+    function local(value){
+        return new Promise((resolve,reject)=>{
+            const req=indexedDB.open('reading-review-images',1);
+            req.onupgradeneeded=()=>req.result.createObjectStore('packs');
+            req.onerror=()=>reject(req.error);
+            req.onsuccess=()=>{
+                const db=req.result;
+                const tx=db.transaction('packs',value?'readwrite':'readonly');
+                const store=tx.objectStore('packs');
+                const op=value?store.put(value,'covers'):store.get('covers');
+                tx.oncomplete=()=>{db.close();resolve(op.result);};
+                tx.onabort=()=>{db.close();reject(tx.error);};
+            };
+        });
+    }
+    async function read(){
+        const maps=[];
+        if(location.hostname==='readinglist.local'){
+            try{
+                const r=await fetch('review-covers.json',{cache:'no-store'});
+                if(r.ok)maps.push(parse(await r.json()));
+            }catch{}
+        }
+        try{const data=await local();if(data)maps.push(parse(data));}catch{}
+        return new Map(maps.flatMap(m=>[...m]));
+    }
+    async function get(url){
+        if(typeof url!=='string'||!url.startsWith('http')||!window.crypto?.subtle)return null;
+        const map=await (cache??=read());
+        if(!map.size)return null;
+        const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url));
+        return map.get(Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join(''));
+    }
+    async function install(file){
+        if(file.size>48000000)throw Error('Pack too large');
+        const data=JSON.parse(await file.text());
+        const map=parse(data);
+        await local(data);
+        cache=null;
+        return map.size;
+    }
+    return {get,install};
+})();
 
-async function preloadAndConvertCovers(booksNeedingCovers) {
-    const promises = booksNeedingCovers.map(async (book) => {
-        if (!book.coverUrl) {
-            tempCoverDataUrls[book.importOrder] = generatePlaceholderDataUrl(book.title);
-            return;
+// Review state is scoped to one open year. Drawing never changes the library.
+const yrEl=id=>document.getElementById(id);
+let yearReview=null,reviewReturnFocus=null;
+function reviewModel(year) {
+    const counts=Array(12).fill(0),authors=new Map(),items=[];
+    const fav=new Set((profile.favourites||[]).map(Number));
+    let pages=0,reads=0;
+    for(const b of readingBooks()){
+        const dates=(b.reads||[]).map(r=>normalizeDate(r.finished))
+            .filter(t=>t!==null && new Date(t).getFullYear()===year);
+        if(!dates.length)continue;
+        for(const t of dates)counts[new Date(t).getMonth()]++;
+        const author=(b.author||'').trim();
+        if(author)authors.set(author,(authors.get(author)||0)+dates.length);
+        reads+=dates.length;
+        pages+=dates.length*b.pages;
+        items.push({id:b.importOrder,title:getDisplayTitle(b),author,src:b.coverUrl||'',rating:b.rating,
+            dates,times:dates.length,first:Math.min(...dates),pages:b.pages});
+    }
+    items.sort((a,b)=>a.first-b.first||a.id-b.id);
+    const ranked=items.slice().sort((a,b)=>b.rating-a.rating);
+    const favourites=ranked.filter(b=>fav.has(b.id));
+    const highlights=[...favourites,...ranked.filter(b=>!fav.has(b.id))].slice(0,3);
+    const cards=[];
+    const add=(kind,name,entries=[])=>cards.push({kind,name,entries});
+    function collection(kind,name,list,size){
+        for(let i=0;i<list.length;i+=size){
+            const part=i/size;
+            cards.push({kind,part,name:name+(list.length>size?' '+(part+1):''),entries:list.slice(i,i+size)});
         }
-        
-        // If already a data URL, use it directly
-        if (book.coverUrl.startsWith("data:")) {
-            tempCoverDataUrls[book.importOrder] = book.coverUrl;
-            return;
-        }
-        
-        // Download the cover and convert to data URL (local copy)
-        try {
-            const response = await fetch(book.coverUrl, {signal:AbortSignal.timeout(10000)});
-            if (!response.ok) throw new Error("Fetch failed");
-            
-            const blob = await response.blob();
-            const reader = new FileReader();
-            
-            await new Promise((resolve, reject) => {
-                reader.onload = () => {
-                    tempCoverDataUrls[book.importOrder] = reader.result;
-                    resolve();
-                };
-                reader.onerror = () => {
-                    console.warn(`Failed to convert cover for ${book.title}`);
-                    tempCoverDataUrls[book.importOrder] = generatePlaceholderDataUrl(book.title);
-                    resolve(); // Don't reject, just use placeholder
-                };
-                reader.readAsDataURL(blob);
-            });
-        } catch (e) {
-            console.warn(`Failed to load cover for ${book.title}:`, e.message);
-            // Use placeholder for any failures
-            tempCoverDataUrls[book.importOrder] = generatePlaceholderDataUrl(book.title);
-        }
-    });
-    
-    await Promise.all(promises);
+    }
+    if(items.length){
+        add('poster','Overview',highlights);
+        add('first','First read',[items[0]]);
+        const peak=counts.indexOf(Math.max(...counts));
+        add('rhythm','By month',items.filter(b=>b.dates.some(t=>new Date(t).getMonth()===peak)).slice(0,4));
+        if(favourites.length)collection('favourites','Favourites',favourites.slice(0,10),5);
+        else collection('top','Highlights',ranked.slice(0,5),5);
+        if(authors.size)add('authors','Authors',[...authors].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([name])=>items.find(b=>b.author===name)));
+        const longest=items.reduce((a,b)=>b.pages>a.pages?b:a);
+        if(longest.pages)add('longest','Page count',[longest]);
+        const repeated=items.filter(b=>b.times>1).sort((a,b)=>b.times-a.times);
+        collection('rereads','Re-reads',repeated.slice(0,5),5);
+        collection('shelf','Bookshelf',items,25);
+        const last=items.reduce((a,b)=>Math.max(...a.dates)>=Math.max(...b.dates)?a:b);
+        if(reads>1)add('last','Latest read',[last]);
+    }
+    return {year,nick:profile.nick||'',items,reads,pages,counts,authors:[...authors].sort((a,b)=>b[1]-a[1]),cards,highlights};
 }
 
+// An ordinary image may be displayed even when its host forbids reading pixels.
+// Keep preview canvases separate from the origin-clean ones used for PNG.
+function reviewImage(src,clean,signal,timeout=9000,noReferrer=false) {
+    return new Promise(resolve=>{
+        if(!src||signal.aborted)return resolve(null);
+        const img=new Image();
+        if(noReferrer)img.referrerPolicy='no-referrer';
+        if(clean&&!src.startsWith('data:'))img.crossOrigin='anonymous';
+        const finish=value=>{
+            clearTimeout(timer);
+            img.onload=img.onerror=null;
+            signal.removeEventListener('abort',cancel);
+            if(!value)img.removeAttribute('src');
+            resolve(value);
+        };
+        const cancel=()=>finish(null);
+        const timer=setTimeout(cancel,timeout);
+        signal.addEventListener('abort',cancel,{once:true});
+        img.onload=()=>finish(img.naturalWidth>1 && img.naturalHeight>1?img:null);
+        img.onerror=cancel;
+        img.src=src;
+    });
+}
+function reviewThumbnail(img,exportable=false) {
+    if(!img)return null;
+    const c=document.createElement('canvas');
+    const scale=Math.min(1,510/img.naturalWidth,780/img.naturalHeight);
+    c.width=Math.max(1,Math.round(img.naturalWidth*scale));
+    c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    const ctx=c.getContext('2d');
+    ctx.imageSmoothingQuality='high';
+    ctx.drawImage(img,0,0,c.width,c.height);
+    if(exportable)ctx.getImageData(0,0,1,1);
+    return c;
+}
+async function loadReviewCover(b,clean,signal) {
+    if(!b.src)return null;
+    const src=String(b.src).replace(/^http:/i,'https:');
+    try{
+        const copy=await ReviewCovers.get(b.src).catch(()=>null);
+        let img=copy?await reviewImage(copy,true,signal):null;
+        if(!img)img=await reviewImage(src,clean,signal);
+        if(!img && !signal.aborted && !clean && /^https:/i.test(src)){
+            // Some publishers reject a referring page.
+            img=await reviewImage(src,false,signal,5000,true);
+        }
+        return reviewThumbnail(img,clean);
+    }catch{return null;}
+}
+async function reviewPool(list,signal,task) {
+    let next=0;
+    async function worker(){
+        while(next<list.length&&!signal.aborted)await task(list[next++]);
+    }
+    await Promise.all(Array.from({length:Math.min(list.length,6)},worker));
+}
+function closeYearReview() {
+    yearReview?.abort.abort();
+    yearReview?.page?.abort();
+    yrEl('yearReviewModal').style.removeProperty('--yr-back');
+    yearReview=null;
+    yrEl('yearReviewModal').style.display='none';
+    yrEl('yearReviewContent').replaceChildren();
+    document.body.classList.remove('yr-open');
+    reviewReturnFocus?.focus();
+}
 function openYearReview() {
-    const modal = document.getElementById("yearReviewModal");
-    modal.style.display = "flex";
-    // Add fade-in animation
-    setTimeout(() => modal.classList.add('modal-visible'), 10);
-    
-    tempCoverDataUrls = {};
-    const perYear = calculatePerYear();
-    const years = Object.keys(perYear).map(Number).sort((a, b) => b - a);
-    
-    if (years.length === 0) {
-        document.getElementById("yearReviewContent").innerHTML = '<p class="review-no-data">No finished reads yet — come back when you have some!</p>';
-        document.getElementById("reviewYearSelect").innerHTML = "";
+    const years=Object.keys(calculatePerYear()).map(Number).sort((a,b)=>b-a);
+    const select=yrEl('reviewYearSelect');
+    select.replaceChildren(...years.map(y=>new Option(y,y)));
+    select.disabled=!years.length;
+    const current=new Date().getFullYear();
+    select.value=years.includes(current)?current:years[0];
+    reviewReturnFocus=document.activeElement;
+    document.body.classList.add('yr-open');
+    yrEl('yearReviewModal').style.display='flex';
+    yrEl('closeYearReview').focus();
+    return generateYearReview(Number(select.value));
+}
+function generateYearReview(year) {
+    yearReview?.abort.abort();
+    yearReview?.page?.abort();
+    const model=reviewModel(Number(year));
+    yearReview={model,abort:new AbortController(),index:0,busy:false};
+    yrEl('reviewNotice').textContent='';
+    reviewMenu(false);
+    yrEl('yearReviewContent').replaceChildren();
+    yrEl('reviewMore').hidden=!model.cards.length;
+    yrEl('reviewChapters').replaceChildren();
+    yrEl('exportReviewPNG').disabled=false;
+    yrEl('exportReviewPNG').textContent='Save PNG';
+    if(!model.cards.length){
+        yrEl('yearReviewContent').textContent='No finished reads.';
         return;
     }
-    
-    const select = document.getElementById("reviewYearSelect");
-    select.innerHTML = "";
-    let defaultYear = new Date().getFullYear();
-    if (!perYear[defaultYear] || perYear[defaultYear].books === 0) {
-        defaultYear = years[0];
-    }
-    
-    years.forEach(y => {
-        const opt = document.createElement("option");
-        opt.value = y;
-        opt.textContent = y;
-        if (y === defaultYear) opt.selected = true;
-        select.appendChild(opt);
-    });
-    
-    generateYearReview(defaultYear);
-}
-
-async function generateYearReview(year) {
-    const content = document.getElementById("yearReviewContent");
-    content.innerHTML = `
-        <div class="review-loading">
-            <div class="loading-spinner"></div>
-            <p><strong>Preparing your Year in Review...</strong></p>
-            <p style="color:#999; font-size:0.9em;">Downloading covers for perfect display & export</p>
-        </div>
-    `;
-
-    const perYear = calculatePerYear();
-    const yearData = perYear[year] || { books: 0, pages: 0 };
-
-    if (yearData.books === 0) {
-        content.innerHTML = '<p class="review-no-data">No books finished in ' + year + '.</p>';
-        return;
-    }
-
-    const finishedThisYear = new Set();
-    const rereadThisYear = [];
-    const authorCount = {};
-    const allBooksThisYear = [];
-
-    readingBooks().forEach(book => {
-        let finishesInYear = 0;
-        book.reads.forEach(read => {
-            if (read.finished) {
-                const d = new Date(read.finished);
-                if (d.getFullYear() === year) {
-                    finishesInYear++;
-                    finishedThisYear.add(book);
-                    if (!allBooksThisYear.includes(book)) allBooksThisYear.push(book);
-                }
-            }
-        });
-        if (finishesInYear > 0) {
-            if (finishesInYear > 1) rereadThisYear.push({ book, count: finishesInYear });
-            const auth = book.author || "Unknown";
-            authorCount[auth] = (authorCount[auth] || 0) + finishesInYear;
-        }
-    });
-
-    const finishedBooks = Array.from(finishedThisYear);
-
-    // Download all covers locally before rendering
-    tempCoverDataUrls = {};
-    await preloadAndConvertCovers(allBooksThisYear);
-
-    let newFavourites = finishedBooks.filter(b => profile.favourites.includes(b.importOrder));
-    newFavourites.sort((a, b) => (b.rating || 0) - (a.rating || 0));
-    newFavourites = newFavourites.slice(0, 10);
-
-    rereadThisYear.sort((a, b) => b.count - a.count);
-    const topReread = rereadThisYear.slice(0, 5);
-
-    const topAuthors = Object.entries(authorCount)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 3);
-
-    let html = `<div class="review-header">
-        <div class="review-year-badge">${year}</div>
-        <div class="review-nick">${escapeHTML(profile.nick ? profile.nick + "'s" : "My")} Reading Journey</div>
-        <h2>Year in Review</h2>
-    </div>`;
-
-    html += '<div class="review-stats-grid">';
-    html += `<div class="review-stats-block" style="animation-delay: 0.1s;">
-        <div class="stats-icon">📚</div>
-        <div class="stats-label">Books Finished</div>
-        <strong class="stats-number">${yearData.books}</strong>
-    </div>`;
-    html += `<div class="review-stats-block" style="animation-delay: 0.2s;">
-        <div class="stats-icon">📖</div>
-        <div class="stats-label">Pages Read</div>
-        <strong class="stats-number">${yearData.pages.toLocaleString()}</strong>
-    </div>`;
-    html += `<div class="review-stats-block" style="animation-delay: 0.3s;">
-        <div class="stats-icon">✨</div>
-        <div class="stats-label">Unique Titles</div>
-        <strong class="stats-number">${finishedBooks.length}</strong>
-    </div>`;
-    html += '</div>';
-
-    if (newFavourites.length > 0) {
-        html += '<div class="review-section"><h3>✨ New Favourites of the Year</h3><div class="review-top-list">';
-        newFavourites.forEach((b, idx) => {
-            const coverUrl = tempCoverDataUrls[b.importOrder];
-            const ratingStars = b.rating > 0 ? '⭐'.repeat(Math.round(b.rating)) : '';
-            const ratingText = b.rating > 0 
-                ? `<div class="book-rating">${ratingStars} <span>${b.rating}/5</span></div>` 
-                : `<div class="book-rating-empty">Unrated</div>`;
-            html += `<div class="review-book-card" style="animation-delay: ${0.1 * idx}s;">
-                <img src="${coverUrl}" alt="Cover" class="book-cover">
-                <div class="review-book-info">
-                    <strong>${escapeHtml(b.title)}</strong>
-                    <small>by ${escapeHtml(b.author || "Unknown")}</small>
-                    ${ratingText}
-                </div>
-            </div>`;
-        });
-        html += '</div></div>';
-    }
-
-    if (topReread.length > 0) {
-        html += '<div class="review-section"><h3>🔄 Most Re-read</h3><div class="review-top-list">';
-        topReread.forEach((item, idx) => {
-            const b = item.book;
-            const coverUrl = tempCoverDataUrls[b.importOrder];
-            html += `<div class="review-book-card" style="animation-delay: ${0.1 * idx}s;">
-                <img src="${coverUrl}" alt="Cover" class="book-cover">
-                <div class="review-book-info">
-                    <strong>${escapeHtml(b.title)}</strong>
-                    <small>by ${escapeHtml(b.author || "Unknown")}</small>
-                    <div class="reread-badge">${item.count}× this year</div>
-                </div>
-            </div>`;
-        });
-        html += '</div></div>';
-    }
-
-    if (topAuthors.length > 0) {
-        const isTie = topAuthors.length > 1 && topAuthors[0][1] === topAuthors[1][1];
-        html += '<div class="review-section"><h3>👤 Most Read Author' + (isTie ? 's' : '') + '</h3>';
-        html += '<div class="author-showcase">';
-        topAuthors.forEach(([auth, count], i) => {
-            html += `<div class="author-card" style="animation-delay: ${0.1 * i}s;">
-                <div class="author-name">${escapeHtml(auth)}</div>
-                <div class="author-count">${count} ${count > 1 ? "books" : "book"}</div>
-            </div>`;
-        });
-        html += '</div></div>';
-    }
-
-    html += '<div class="review-section"><h3>🎨 Your Reading Collage</h3>';
-    html += '<div class="review-collage">';
-    finishedBooks.forEach((b, idx) => {
-        const coverUrl = tempCoverDataUrls[b.importOrder];
-        html += `<div class="collage-item" style="animation-delay: ${0.02 * idx}s;">
-            <img src="${coverUrl}" alt="${escapeHtml(b.title)}" title="${escapeHtml(b.title)}">
-        </div>`;
-    });
-    html += '</div></div>';
-
-    content.innerHTML = html;
-    
-    // Trigger animations
-    setTimeout(() => {
-        content.querySelectorAll('.review-stats-block, .review-book-card, .author-card, .collage-item').forEach(el => {
-            el.classList.add('animated');
-        });
-    }, 50);
-}
-
-// Helper function to escape HTML and prevent XSS
-function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-}
-
-// Generate placeholder as data URL to avoid CORS issues
-function generatePlaceholderDataUrl(title) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 300;
-    canvas.height = 450;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    
-    // Gradient background
-    const gradient = ctx.createLinearGradient(0, 0, 0, 450);
-    gradient.addColorStop(0, '#e0e0e0');
-    gradient.addColorStop(1, '#c0c0c0');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 300, 450);
-    
-    // Text
-    ctx.fillStyle = '#888';
-    ctx.font = 'bold 20px Arial';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    
-    const words = title.split(' ');
-    const maxWidth = 260;
-    let lines = [];
-    let currentLine = '';
-    
-    words.forEach(word => {
-        const testLine = currentLine + (currentLine ? ' ' : '') + word;
-        const metrics = ctx.measureText(testLine);
-        if (metrics.width > maxWidth && currentLine) {
-            lines.push(currentLine);
-            currentLine = word;
-        } else {
-            currentLine = testLine;
-        }
-    });
-    if (currentLine) lines.push(currentLine);
-    
-    lines = lines.slice(0, 4); // Max 4 lines
-    const lineHeight = 30;
-    const startY = 225 - ((lines.length - 1) * lineHeight / 2);
-    
-    lines.forEach((line, i) => {
-        ctx.fillText(line, 150, startY + i * lineHeight);
-    });
-    
-    return canvas.toDataURL('image/png');
-}
-
-async function captureCleanPanel() {
-    const panel = document.getElementById("yearReviewPanel");
-    const header = document.getElementById("reviewHeader");
-    const footer = document.getElementById("reviewFooter");
-
-    // Hide UI controls for clean export
-    const originalHeaderDisplay = header.style.display;
-    const originalFooterDisplay = footer.style.display;
-    header.style.display = "none";
-    footer.style.display = "none";
-
-    try {
-    // Wait for all images to be fully loaded
-    const images = panel.querySelectorAll('img');
-    await Promise.all(Array.from(images).map(img => {
-        if (img.complete) return Promise.resolve();
-        return new Promise(resolve => {
-            img.onload = resolve;
-            img.onerror = resolve;
-            setTimeout(resolve, 3000);
-        });
+    yrEl('reviewChapters').replaceChildren(...model.cards.map((card,i)=>{
+        const btn=document.createElement('button');
+        btn.title=card.name;btn.setAttribute('aria-label',card.name);btn.onclick=()=>showReviewCard(i);
+        return btn;
     }));
+    return showReviewCard(0);
+}
+async function showReviewCard(index) {
+    const state=yearReview,card=state?.model.cards[index];
+    if(!card)return;
+    state.page?.abort();
+    state.page=new AbortController();
+    const {signal}=state.page;
+    yrEl('yearReviewContent').style.setProperty('--yr-x',index<state.index?'-22px':'22px');
+    state.index=index;
+    const canvas=document.createElement('canvas');
+    canvas.width=1080;canvas.height=1440;
+    canvas.setAttribute('role','img');
+    canvas.setAttribute('aria-label',reviewDescription(state.model,card));
+    const ctx=canvas.getContext('2d'),art=new Map();
+    const paint=()=>ReviewArt.draw(ctx,state.model,card,art);
+    const area=yrEl('yearReviewContent');
+    const reveal=()=>{
+        if(signal.aborted)return;
+        paint();
+        if(area.firstChild!==canvas)area.replaceChildren(canvas);
+    };
+    const timeout=setTimeout(reveal,720);
+    signal.addEventListener('abort',()=>clearTimeout(timeout),{once:true});
+    const modal=yrEl('yearReviewModal');
+    modal.style.removeProperty('--yr-back');
+    yrEl('reviewPosition').textContent=(index+1)+' / '+state.model.cards.length;
 
-    // Small delay to ensure DOM updates and animations settle
-    await new Promise(resolve => setTimeout(resolve, 300));
-
-    const canvas = await html2canvas(panel, {
-        scale: 2,
-        backgroundColor: "#ffffff",
-        logging: false,
-        useCORS: true,
-        allowTaint: false,
-        imageTimeout: 0,
-        removeContainer: true
+    const buttons=yrEl('reviewChapters').children;
+    for(const [i,btn] of Array.from(buttons).entries())btn.setAttribute('aria-current',String(i===index));
+    Array.from(buttons).forEach((btn,i)=>btn.classList.toggle('done',i<index));
+    let frame=0;
+    await reviewPool(card.entries,signal,async b=>{
+        const img=await loadReviewCover(b,false,signal);
+        if(!img||signal.aborted)return;
+        art.set(b.id,img);
+        if(b===card.entries[0]){try{modal.style.setProperty('--yr-back','url("'+img.toDataURL("image/jpeg",.55)+'")');}catch{}}
+        if(canvas.isConnected&&!frame)frame=requestAnimationFrame(()=>{frame=0;if(!signal.aborted)paint();});
     });
-
-    return canvas;
-    } finally {
-        header.style.display = originalHeaderDisplay;
-        footer.style.display = originalFooterDisplay;
-    }
+    clearTimeout(timeout);cancelAnimationFrame(frame);reveal();
+}
+function reviewDescription(model,card) {
+    const summary=[model.year,card.name,model.reads+' books',model.pages+' pages'];
+    if(card.kind==='authors')summary.push(...model.authors.slice(0,5).map(([name,n])=>name+' '+n));
+    if(card.kind==='rhythm')summary.push(...model.counts.map((n,i)=>ReviewArt.months[i]+' '+n));
+    for(const b of card.entries)summary.push(b.title+' by '+b.author);
+    return summary.join(', ');
 }
 
-async function exportReviewAsPNG() {
-    const exportBtn = document.getElementById("exportReviewPNG");
-    const originalText = exportBtn.textContent;
-    
-    try {
-        exportBtn.textContent = "Generating PNG...";
-        exportBtn.disabled = true;
-        
-        const canvas = await captureCleanPanel();
-        const link = document.createElement("a");
-        const year = document.getElementById("reviewYearSelect").value;
-        link.download = `Year-in-Review-${year}.png`;
-        link.href = canvas.toDataURL("image/png");
-        const image = await (await fetch(link.href)).blob();
-        await saveDownload(image, link.download);
-        
-        exportBtn.textContent = "✓ Downloaded!";
-        setTimeout(() => {
-            exportBtn.textContent = originalText;
-            exportBtn.disabled = false;
-        }, 2000);
-    } catch (e) {
-        console.error("PNG export error:", e);
-        alert("PNG export failed. Please try again or contact support if the issue persists.");
-        exportBtn.textContent = originalText;
-        exportBtn.disabled = false;
+// Export single cards at 2x, or a bounded contact sheet for the full year.
+async function captureCleanPanel(layout='current',state=yearReview) {
+    if(!state?.model.cards.length)throw Error('No finished reads.');
+    const {model,abort,index}=state,signal=abort.signal;
+    const cards=layout==='all'?model.cards:[model.cards[layout==='poster'?0:index]];
+    const cols=cards.length===1?1:cards.length<=12?(cards.length%3===0?3:2):Math.ceil(Math.sqrt(cards.length*.65));
+    const rows=Math.ceil(cards.length/cols);
+    const unit=Math.floor(Math.min(cards.length===1?2160:1080,8000/cols,6000/rows,Math.sqrt(10000000/(cols*rows)))/3)*3;
+    const canvas=document.createElement('canvas');
+    canvas.width=unit*cols;canvas.height=unit*4/3*rows;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#121516';ctx.fillRect(0,0,canvas.width,canvas.height);
+    const failed=new Set(),reuse=new Map();
+    for(const [i,card] of cards.entries()){
+        const art=new Map();
+        await reviewPool(card.entries,signal,async b=>{
+            const img=reuse.get(b.id)||await loadReviewCover(b,true,signal);
+            if(img){
+                art.set(b.id,img);
+                if(card.kind!=='shelf')reuse.set(b.id,img);
+            }else if(b.src)failed.add(b.id);
+        });
+        if(signal.aborted)throw Error('Cancelled');
+        ctx.save();
+        const rowSize=Math.min(cols,cards.length-Math.floor(i/cols)*cols);
+        ctx.translate((i%cols+(cols-rowSize)/2)*unit,Math.floor(i/cols)*unit*4/3);
+        ctx.scale(unit/1080,unit/1080);
+        ctx.beginPath();ctx.rect(0,0,1080,1440);ctx.clip();
+        ReviewArt.draw(ctx,model,card,art);
+        ctx.restore();
+    }
+    canvas.dataset.unavailable=failed.size;
+    return canvas;
+}
+async function exportReviewAsPNG(){
+    const state=yearReview;
+    if(!state||state.busy)return;
+    const btn=yrEl('exportReviewPNG'),notice=yrEl('reviewNotice');
+    const layout=yrEl('reviewExportType').value;
+    const name=layout==='current'?String(state.index+1).padStart(2,'0')+'-'+state.model.cards[state.index].kind:layout;
+    btn.disabled=state.busy=true;
+    notice.textContent='';btn.textContent='Saving…';
+    try{
+        const canvas=await captureCleanPanel(layout,state);
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+        if(!blob)throw Error('PNG unavailable');
+        if(state!==yearReview)return;
+        await saveDownload(blob,'Year-in-Review-'+state.model.year+'-'+name+'.png');
+        if(+canvas.dataset.unavailable)notice.textContent='Title cards in PNG · '+canvas.dataset.unavailable+' unavailable covers.';
+    }catch{
+        if(state===yearReview)notice.textContent='PNG failed. Try one card.';
+    }finally{
+        if(state===yearReview){btn.disabled=state.busy=false;btn.textContent='Save PNG';}
     }
 }

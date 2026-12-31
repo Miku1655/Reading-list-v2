@@ -83,7 +83,7 @@ async function saveDownload(blob, filename) {
 window.handleNativeBack = function() {
     if (document.body.classList.contains('mobile-menu-open')) { document.querySelector('.mobile-menu-close')?.click(); return true; }
     const review = document.getElementById('yearReviewModal');
-    if (review && review.style.display !== 'none') { review.style.display = 'none'; return true; }
+    if (review && review.style.display !== 'none') { if(yrEl('reviewFooter').hidden)closeYearReview();else reviewMenu(false); return true; }
     const edit = document.getElementById('editModal');
     if (edit && edit.style.display !== 'none') { requestCloseEditor(); return true; }
     if (duelPlaying && battleView==='play' && document.getElementById('tab-battle').classList.contains('active')) {duelPlaying=false;renderBattlePlay();return true;}

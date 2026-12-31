@@ -4,22 +4,23 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Reading List</title>
-    <link rel="stylesheet" href="css/main.css?v=1.3.1">
-    <link rel="stylesheet" href="css/layout.css?v=1.3.1">
-    <link rel="stylesheet" href="css/components.css?v=1.3.1">
-    <link rel="stylesheet" href="css/stats-timeline.css?v=1.3.1">
-    <link rel="stylesheet" href="css/battle.css?v=1.3.1">
-    <link rel="stylesheet" href="css/mobile.css?v=1.3.1">
-    <link rel="stylesheet" href="css/app.css?v=1.3.1">
-<link rel="stylesheet" href="css/preferences.css?v=1.3.1">
-<link rel="stylesheet" href="css/editor.css?v=1.3.1">
+    <link rel="stylesheet" href="css/main.css?v=1.4.0">
+    <link rel="stylesheet" href="css/layout.css?v=1.4.0">
+    <link rel="stylesheet" href="css/components.css?v=1.4.0">
+    <link rel="stylesheet" href="css/stats-timeline.css?v=1.4.0">
+    <link rel="stylesheet" href="css/battle.css?v=1.4.0">
+    <link rel="stylesheet" href="css/mobile.css?v=1.4.0">
+    <link rel="stylesheet" href="css/app.css?v=1.4.0">
+<link rel="stylesheet" href="css/preferences.css?v=1.4.0">
+<link rel="stylesheet" href="css/year-review.css?v=1.4.0">
+<link rel="stylesheet" href="css/editor.css?v=1.4.0">
 
-    <script src="vendor/chart.umd.js?v=1.3.1"></script>
-    <script src="vendor/firebase-app-compat.js?v=1.3.1"></script>
-    <script src="vendor/firebase-auth-compat.js?v=1.3.1"></script>
-    <script src="vendor/firebase-database-compat.js?v=1.3.1"></script>
-    <script src="vendor/html2canvas.min.js?v=1.3.1"></script>
-    <script src="vendor/jspdf.umd.min.js?v=1.3.1"></script>
+    <script src="vendor/chart.umd.js?v=1.4.0"></script>
+    <script src="vendor/firebase-app-compat.js?v=1.4.0"></script>
+    <script src="vendor/firebase-auth-compat.js?v=1.4.0"></script>
+    <script src="vendor/firebase-database-compat.js?v=1.4.0"></script>
+    <script src="vendor/html2canvas.min.js?v=1.4.0"></script>
+    <script src="vendor/jspdf.umd.min.js?v=1.4.0"></script>
 </head>
 <body>
 
@@ -814,7 +815,7 @@
     <button id="resetBattleBlacklist" class="danger">Reset Duel blacklist</button>
     <button id="clearStorage" class="danger">Clear local library & settings</button></div></details>
     </article></div>
-    <footer class="settings-footer">Version 1.3.1</footer></section>
+    <footer class="settings-footer">Version 1.4.0</footer></section>
 
 <div id="editModal" role="dialog" aria-modal="true" aria-labelledby="editorHeading" style="display:none">
   <div class="book-editor">
@@ -865,75 +866,66 @@
 </div>
 
 </div>
-<div id="yearReviewModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); justify-content:center; align-items:flex-start; overflow-y:auto; z-index:1000; padding:20px 0;">
-    <div id="yearReviewPanel" style="background:#fff; color:#000; max-width:900px; width:95%; margin:auto; border-radius:16px; box-shadow:0 20px 60px rgba(0,0,0,0.3); overflow:hidden;">
-        
-        <!-- Header Section -->
-        <div id="reviewHeader" style="padding:20px 30px; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; background:#f8f9fa;">
-            <div>
-                <h2 style="margin:0; font-size:1.5em; color:#2d3748;">Year in Review</h2>
-                <select id="reviewYearSelect" 
-                        style="font-size:1em; padding:8px 16px; margin-top:10px; border:2px solid #e2e8f0; border-radius:8px; background:#fff; cursor:pointer;">
-                </select>
-            </div>
-            <button id="closeYearReview" 
-                    style="font-size:1.8em; background:rgba(0,0,0,0.05); border:none; cursor:pointer; width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; transition:all 0.3s ease;"
-                    aria-label="Close Year Review">
-                ×
-            </button>
+<div id="yearReviewModal" style="display:none" role="dialog" aria-modal="true" aria-label="Year in Review">
+    <div id="yearReviewPanel">
+        <header id="reviewHeader">
+            <div id="reviewChapters"></div>
+            <button id="reviewMore" aria-label="Year and export" aria-expanded="false" aria-controls="reviewFooter">•••</button>
+            <button id="closeYearReview" aria-label="Close">×</button>
+        </header>
+        <div id="yearReviewContent"></div>
+        <div id="reviewFooter" hidden>
+            <label>Year <select id="reviewYearSelect" aria-label="Year"></select></label>
+            <label>Export <select id="reviewExportType" aria-label="PNG layout">
+                <option value="current">This card</option>
+                <option value="poster">Poster</option>
+                <option value="all">Full year</option>
+            </select></label>
+            <button id="exportReviewPNG">Save PNG</button>
+            <button id="importReviewCovers">Import cover pack</button>
+            <input id="reviewCoverFile" hidden type="file" accept=".json,application/json">
+            <div id="reviewNotice" role="status"></div>
         </div>
-        
-        <!-- Content Area -->
-        <div id="yearReviewContent" style="padding:0; min-height:60vh; background:linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%);">
-            <!-- Content will be dynamically generated here -->
-        </div>
-        
-        <!-- Footer with Export Button (PNG only) -->
-        <div id="reviewFooter" style="padding:24px 30px; border-top:1px solid #e2e8f0; text-align:center; background:#f8f9fa;">
-            <button id="exportReviewPNG" 
-                    style="padding:14px 40px; margin:0; background:linear-gradient(135deg, #667eea 0%, #764ba2 100%); color:#fff; border:none; border-radius:10px; font-size:1.1em; font-weight:600; cursor:pointer; box-shadow:0 4px 15px rgba(102,126,234,0.3); transition:all 0.3s ease;">
-                📥 Download as PNG
-            </button>
-        </div>
-        
+        <span id="reviewPosition" aria-live="polite"></span>
     </div>
 </div>
- 
+
 <!-- JavaScript files – order matters a bit -->
-<script src="js/app-runtime.js?v=1.3.1"></script>
-<script src="js/config.js?v=1.3.1"></script>
-<script src="js/library.js?v=1.3.1"></script>
-<script src="js/state.js?v=1.3.1"></script>
-<script src="js/utils.js?v=1.3.1"></script>
-<script src="js/firebase.js?v=1.3.1"></script>
-<script src="js/import.js?v=1.3.1"></script>
-<script src="js/alt-titles.js?v=1.3.1"></script>
-<script src="js/books.js?v=1.3.1"></script>
-<script src="js/render-list.js?v=1.3.1"></script>
-<script src="js/render-profile.js?v=1.3.1"></script>
-<script src="js/render-stats.js?v=1.3.1"></script>
-<script src="js/render-quotes.js?v=1.3.1"></script>
-<script src="js/render-quiz.js?v=1.3.1"></script>
-<script src="js/render-timeline.js?v=1.3.1"></script>
-<script src="js/render-map.js?v=1.3.1"></script>
-<script src="js/duel-rating.js?v=1.3.1"></script>
-<script src="js/ranking.js?v=1.3.1"></script>
-<script src="js/battle.js?v=1.3.1"></script>
-<script src="js/hand.js?v=1.3.1"></script>
-<script src="js/challenges.js?v=1.3.1"></script>
-<script src="js/covers.js?v=1.3.1"></script>
-<script src="js/year-review.js?v=1.3.1"></script>
-<script src="js/ui-core.js?v=1.3.1"></script>
-<script src="js/share.js?v=1.3.1"></script>
-<script src="js/profile-search.js?v=1.3.1"></script>
-<script src="js/cloud-sync.js?v=1.3.1"></script>
-<script src="js/backups.js?v=1.3.1"></script>
-<script src="js/ui-events.js?v=1.3.1"></script>
-<script src="js/ui-year-review.js?v=1.3.1"></script>
-<script src="js/constellation.js?v=1.3.1"></script>
-<script src="js/preferences.js?v=1.3.1"></script>
-<script src="js/mobile-enhancements.js?v=1.3.1" defer></script>
-<script src="js/mobile-nav.js?v=1.3.1" defer></script>
+<script src="js/app-runtime.js?v=1.4.0"></script>
+<script src="js/config.js?v=1.4.0"></script>
+<script src="js/library.js?v=1.4.0"></script>
+<script src="js/state.js?v=1.4.0"></script>
+<script src="js/utils.js?v=1.4.0"></script>
+<script src="js/firebase.js?v=1.4.0"></script>
+<script src="js/import.js?v=1.4.0"></script>
+<script src="js/alt-titles.js?v=1.4.0"></script>
+<script src="js/books.js?v=1.4.0"></script>
+<script src="js/render-list.js?v=1.4.0"></script>
+<script src="js/render-profile.js?v=1.4.0"></script>
+<script src="js/render-stats.js?v=1.4.0"></script>
+<script src="js/render-quotes.js?v=1.4.0"></script>
+<script src="js/render-quiz.js?v=1.4.0"></script>
+<script src="js/render-timeline.js?v=1.4.0"></script>
+<script src="js/render-map.js?v=1.4.0"></script>
+<script src="js/duel-rating.js?v=1.4.0"></script>
+<script src="js/ranking.js?v=1.4.0"></script>
+<script src="js/battle.js?v=1.4.0"></script>
+<script src="js/hand.js?v=1.4.0"></script>
+<script src="js/challenges.js?v=1.4.0"></script>
+<script src="js/covers.js?v=1.4.0"></script>
+<script src="js/review-art.js?v=1.4.0"></script>
+<script src="js/year-review.js?v=1.4.0"></script>
+<script src="js/ui-core.js?v=1.4.0"></script>
+<script src="js/share.js?v=1.4.0"></script>
+<script src="js/profile-search.js?v=1.4.0"></script>
+<script src="js/cloud-sync.js?v=1.4.0"></script>
+<script src="js/backups.js?v=1.4.0"></script>
+<script src="js/ui-events.js?v=1.4.0"></script>
+<script src="js/ui-year-review.js?v=1.4.0"></script>
+<script src="js/constellation.js?v=1.4.0"></script>
+<script src="js/preferences.js?v=1.4.0"></script>
+<script src="js/mobile-enhancements.js?v=1.4.0" defer></script>
+<script src="js/mobile-nav.js?v=1.4.0" defer></script>
  
 </body>
 </html>
